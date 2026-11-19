@@ -1540,6 +1540,214 @@ M: Of course, he does. His eating habits improved after we prepared meals togeth
     styleNote:
       '일상 학교 구어체(약 95단어). 대본을 읽지 않고 1회 청취만으로 요청과 이유를 정확히 파악해 우리말로 서술 가능한 구조.',
   },
+  // =========================================================================
+  // IB English B Paper 2 (SL/HL) 평가 아키텍처 기반 창작 레퍼런스 (저작권 무관 순수 창작)
+  // =========================================================================
+  {
+    id: 'ref-ib-gap-slide-02',
+    source: 'DELTA IB Paper 2 설계형 (발표 슬라이드 빈칸 완성 · SL)',
+    mode: 'ib',
+    schoolLevel: '고',
+    grade: '1학년',
+    questionFormat: 'gap_poster',
+    skill: '세부 정보 파악',
+    altSkills: ['이해 전략 활용', '정보 조직', '핵심 내용 요약'],
+    textType: '담화문(강연·발표)',
+    difficulty: '중',
+    vocabLevelId: 'high1_common',
+    transcript: `M: Hi everyone! Thanks for inviting me to your school's Career Talk. I've been working as a sound designer for animated films for eight years now. Many students think you need a music degree to enter this field, but actually most beginners start by practicing with free audio software at home. Once you build a small portfolio, you usually apply for a summer internship at a studio. What makes a great sound designer? Technical skill matters, of course, yet patience is even more important because matching a two-second footstep sound can take an entire afternoon. Also, you should stay curious about everyday noises around you. So next time you walk to school, try listening closely to the world!`,
+    questionPrompt:
+      '다음 진로 특강 발표를 듣고, 발표 슬라이드의 빈칸 (1)~(3)을 각각 3단어 이내의 영어로 완성하시오. (Use no more than three words for each gap.)',
+    stimulusTitle: '[Career Talk Slide: Becoming a Sound Designer]',
+    stimulusBody: `• Common First Step: practicing with (   1   ) at home
+• Next Stage: applying for a (   2   ) at a studio
+• Most Important Quality: having (   3   ) during detailed work`,
+    modelAnswer:
+      '(1) (free) audio software / free software\n(2) (summer) internship\n(3) patience / being patient',
+    styleNote:
+      'IB Paper 2 슬라이드 빈칸 완성형: 빈칸당 1~3단어 이내, 대본 문장을 패러프레이징한 틀 제시. 채점 시 괄호() 선택어 및 의미를 해치지 않는 경미한 철자 오류 허용(Accept), 불완전·오답 함정(music degree) 불인정(Do not accept).',
+  },
+  {
+    id: 'ref-ib-gap-notes-03',
+    source: 'DELTA IB Paper 2 설계형 (인터뷰 메모 빈칸 완성 · HL)',
+    mode: 'ib',
+    schoolLevel: '고',
+    grade: '2학년',
+    questionFormat: 'gap_poster',
+    skill: '핵심 내용 요약',
+    altSkills: ['세부 정보 파악', '이해 전략 활용', '전개·구조 파악'],
+    textType: '인터뷰',
+    difficulty: '상',
+    vocabLevelId: 'high2_general',
+    transcript: `W: Welcome back to City Pulse Radio. Today I'm talking with Dr. Han about urban rooftop gardens. Dr. Han, why are more cities turning flat roofs into gardens?
+M: Well, the biggest advantage isn't just fresh vegetables. Rooftop soil and plants absorb rainwater, which helps prevent street flooding during heavy summer storms.
+W: That's smart! Are there any challenges when setting one up on an older building?
+M: Definitely. Before planting anything, engineers must check the roof's weight limit so the structure stays safe. Also, strong wind up high can dry out plants quickly, so choosing native herbs works much better than delicate flowers.
+W: And can residents visit them freely?
+M: Most community roofs open on weekends, though visitors have to sign a simple safety rule sheet first.`,
+    questionPrompt:
+      '다음 라디오 인터뷰를 듣고, 진행자의 요약 메모 빈칸 (1)~(3)을 각각 3단어 이내의 영어로 완성하시오.',
+    stimulusTitle: '[Interviewer’s Notes: Urban Rooftop Gardens]',
+    stimulusBody: `• Main Environmental Benefit: absorbing rainwater to prevent (   1   )
+• Required Check for Older Buildings: inspecting the roof's (   2   )
+• Recommended Plants for Windy Roofs: (   3   )`,
+    modelAnswer:
+      '(1) (street) flooding / floods\n(2) weight limit\n(3) native herbs',
+    styleNote:
+      'IB Paper 2 인터뷰어 메모형: 대본의 함정 정보(fresh vegetables, delicate flowers)를 피하고 핵심 요점만 1~3단어로 정확히 채우도록 설계.',
+  },
+  {
+    id: 'ref-ib-short-en-01',
+    source: 'DELTA IB Paper 2 설계형 (집중 단답형 Wh-질문 · SL)',
+    mode: 'ib',
+    schoolLevel: '고',
+    grade: '1학년',
+    questionFormat: 'short_en',
+    skill: '세부 정보 파악',
+    altSkills: ['듣고 설명하기', '논리적 관계 파악'],
+    textType: '대화문',
+    difficulty: '중',
+    vocabLevelId: 'high1_common',
+    transcript: `W: Hey, Lucas. I heard you joined the neighborhood repair café last Saturday. How was it?
+M: Honestly, it was way more fun than I expected! Instead of throwing away broken things, people bring them in and fix them together with local volunteers.
+W: Cool! What did you bring? Your old toaster?
+M: I thought about it, but I brought my desk lamp instead because its switch was loose. An older retired electrician showed me how to reconnect the wire safely.
+W: Nice! Did you have to pay for the repair?
+M: No, the service is completely free, though people can leave a small donation for spare parts. You should come next month—they're moving from the youth center to the community library.`,
+    questionPrompt:
+      '다음 대화를 듣고, 질문 (1)~(3)에 대한 답을 각각 짧은 영어 어구(1~4단어)로 쓰시오.',
+    stimulusTitle: '[Repair Café Listening Check]',
+    stimulusBody: `(1) What broken item did Lucas actually bring to the repair café?\n(2) What can visitors optionally give to help cover spare parts?\n(3) Where will next month's repair café be held?`,
+    modelAnswer:
+      '(1) (his) desk lamp\n(2) (a small) donation\n(3) (the) community library',
+    styleNote:
+      'IB Paper 2 집중 단답형: 명확한 Wh-질문 3개, 각 답은 1~4단어 핵심어구. 대본 내 함정(old toaster, youth center)은 채점기준의 불인정(Do not accept) 예시로 명시.',
+  },
+  {
+    id: 'ref-ib-short-en-02',
+    source: 'DELTA IB Paper 2 설계형 (2가지 요소 영어 단답 · HL)',
+    mode: 'ib',
+    schoolLevel: '고',
+    grade: '2학년',
+    questionFormat: 'short_en',
+    skill: '논리적 관계 파악',
+    altSkills: ['핵심 내용 요약', '듣고 설명하기', '비판적 이해'],
+    textType: '담화문(강연·발표)',
+    difficulty: '상',
+    vocabLevelId: 'high2_general',
+    transcript: `W: Hello, podcast listeners. Today let's talk about "silent reading clubs," which are popping up in cafés and parks everywhere. Unlike traditional book clubs, everyone brings their own book and reads quietly together for an hour—no assigned chapters and no pressure to give a clever review. Why are young adults so drawn to this? First, putting phones away in a group makes it much easier to stay focused without checking notifications. Second, sharing a quiet space gives people a sense of community without the stress of small talk. Some café owners even offer a slight discount on tea to welcome readers. Still, organizers warn that seats fill up quickly, so arriving ten minutes early is a good idea.`,
+    questionPrompt:
+      '다음 팟캐스트를 듣고, 젊은 성인들이 ‘조용한 독서 모임’에 끌리는 두 가지 이유를 영어로 간략히 쓰시오. (Give two answers. 순서 무관)',
+    stimulusBody: `(a) ________________________________________\n(b) ________________________________________`,
+    modelAnswer:
+      '(a) (easier to) stay focused / better focus (without phone notifications)\n(b) (a) sense of community (without small talk)',
+    styleNote:
+      'IB Paper 2 2점 복수 요소 서답형("Give two answers"): 순서 무관(In any order), 동등 의미 표현(Accept) 및 불충분·무관 답안(discount on tea 등 Do not accept)을 채점기준표에 명확히 구분.',
+  },
+  {
+    id: 'ref-ib-short-kr-02',
+    source: 'DELTA IB Paper 2 설계형 (우리말 인과·대안 서술형 · SL)',
+    mode: 'ib',
+    schoolLevel: '고',
+    grade: '1학년',
+    questionFormat: 'short_kr',
+    skill: '논리적 관계 파악',
+    altSkills: ['듣고 설명하기', '비판적 이해'],
+    textType: '대화문',
+    difficulty: '중',
+    vocabLevelId: 'high1_common',
+    transcript: `M: Hey, Jiwon. Did you hear the school might shorten lunch break by ten minutes so we can finish classes earlier?
+W: Yeah, I saw the survey on the student council board. At first I liked the idea of going home earlier, but now I'm not so sure.
+M: Really? Why did you change your mind?
+W: Well, the cafeteria line is already super long. If lunch is ten minutes shorter, students in the back of the line will have to rush through their meals, which isn't healthy at all.
+M: Good point. Plus, clubs that meet during lunch wouldn't have enough time to practice.
+W: Exactly. Instead of cutting lunch time, I think the school should open a second serving line so everyone gets their food faster.`,
+    questionPrompt:
+      '다음 대화를 듣고, 여자가 점심시간 단축에 반대하게 된 이유와 여자가 제안하는 대안을 우리말로 쓰시오.',
+    stimulusBody: `(1) 점심시간 단축에 반대하는 이유:\n(2) 여자가 제안하는 대안:`,
+    modelAnswer:
+      '(1) 급식 줄이 이미 길어서 점심시간이 줄어들면 뒷줄 학생들이 급하게 식사해야 해 건강에 좋지 않기 때문임.\n(2) 점심시간을 줄이는 대신 두 번째 배식 줄을 추가로 열어 학생들이 더 빨리 식사를 받게 해야 함.',
+    styleNote:
+      '일상 학교 대화(약 120단어). 화자의 입장 변화("At first..., but now...")와 구체적 근거·대안을 청취만으로 정확히 파악하는 서술형.',
+  },
+  {
+    id: 'ref-ib-tf-justify-01',
+    source: 'DELTA IB Paper 2 설계형 (진위 T/F 판별 및 근거 서술 · SL)',
+    mode: 'ib',
+    schoolLevel: '고',
+    grade: '2학년',
+    questionFormat: 'tf_justify',
+    skill: '비판적 이해',
+    altSkills: ['세부 정보 파악', '논리적 관계 파악'],
+    textType: '담화문(강연·발표)',
+    difficulty: '중',
+    vocabLevelId: 'high2_general',
+    transcript: `M: Good morning, everyone. Today I'd like to share a few surprising facts about night lighting in cities. Many people assume brighter streetlights automatically make neighborhoods safer, yet recent city surveys show that overly bright white lights actually create harsh shadows and glare for drivers. That's why our city council started replacing old street lamps with warm-colored lights that point strictly downward. Not only do these new lamps cut electricity use by about thirty percent, they also help migrating birds find their way at night. By the way, the upgrade project only covers main roads this year—smaller side streets will be updated next spring.`,
+    questionPrompt:
+      '다음 안내 강연을 듣고, 아래 진술 (1), (2)의 참(T)/거짓(F)을 판별한 뒤 그렇게 판단한 근거를 우리말(또는 영어)로 쓰시오.',
+    stimulusTitle: '[True / False & Justification]',
+    stimulusBody: `(1) Overly bright white streetlights improve visibility for drivers at night.  [ T / F ]\n    근거:\n(2) The city's new downward-facing lamps reduce electricity use and protect migrating birds.  [ T / F ]\n    근거:`,
+    modelAnswer:
+      '(1) F — 지나치게 밝은 백색 가로등은 오히려 심한 그림자와 눈부심(harsh shadows and glare)을 유발하기 때문임.\n(2) T — 새 조명은 전력 사용을 약 30% 줄여 주고 철새들이 밤에 길을 찾는 데 도움을 주기 때문임.',
+    styleNote:
+      'IB 진위+근거형: 단순 찍기를 방지하기 위해 T/F 판별과 구체적 청취 근거를 함께 요구. 오답 함정(main roads vs side streets)을 활용한 정밀 청취 유도.',
+  },
+  {
+    id: 'ref-ib-tf-opinion-02',
+    source: 'DELTA IB Paper 2 설계형 (화자 관점 귀속: 남/여/둘 다 · SL/HL)',
+    mode: 'ib',
+    schoolLevel: '고',
+    grade: '2학년',
+    questionFormat: 'tf_justify',
+    skill: '관점·의견 분석',
+    altSkills: ['비판적 이해', '심정·의도 파악'],
+    textType: '토론·의견 교환',
+    difficulty: '상',
+    vocabLevelId: 'high2_general',
+    transcript: `W: Hey, Sam. Have you tried the new AI study app everyone's talking about?
+M: Yeah, I used it for math yesterday. Honestly, the step-by-step explanations are super clear when you're stuck on a problem late at night.
+W: True, I love that part too. It feels like having a patient tutor whenever you need one.
+M: Right? Still, I worry some students just copy the final answer without thinking.
+W: Hmm, I actually think most students figure out pretty quickly that copying doesn't help on real exams. What bothers me more is that the app costs a monthly fee, so not everyone can use it equally.
+M: Oh, that's a fair point. Maybe the school could offer free access to all students.`,
+    questionPrompt:
+      '다음 대화를 듣고, 아래 (1)~(3)이 누구의 의견인지 [남자 / 여자 / 둘 다] 중에서 고르고, (3)에 대한 근거를 간략히 쓰시오.',
+    stimulusTitle: '[Whose Opinion? — AI Study App]',
+    stimulusBody: `(1) The app gives clear step-by-step help when studying late.  → (          )\n(2) Some students might just copy answers without thinking.  → (          )\n(3) The monthly fee creates an unfair gap among students.  → (          )\n    (3)의 근거:`,
+    modelAnswer:
+      '(1) 둘 다 (Both)\n(2) 남자 (Man)\n(3) 여자 (Woman) — 앱이 월 구독료를 받기 때문에 모든 학생이 공평하게 이용하기 어렵다고 지적함 (남자도 이에 타당하다고 공감하며 학교 무료 제공을 제안함).',
+    styleNote:
+      'IB Paper 2 대표 유형 "Whose opinion? (Speaker A / Speaker B / Both)": 두 화자의 합의점과 입장 차이를 정교하게 판별하도록 설계.',
+  },
+  {
+    id: 'ref-ib-mcq-paraphrase-01',
+    source: 'DELTA IB Paper 2 설계형 (패러프레이징 선택형 · HL)',
+    mode: 'ib',
+    schoolLevel: '고',
+    grade: '2학년',
+    questionFormat: 'mcq_5',
+    skill: '함축적 의미 추론',
+    altSkills: ['관점·의견 분석', '주제·요지 파악', '비판적 이해'],
+    textType: '인터뷰',
+    difficulty: '상',
+    vocabLevelId: 'high2_general',
+    transcript: `W: Thanks for joining us, Coach Miller. Your community running group started with just five neighbors and now has over two hundred members. What's the secret?
+M: Well, people often assume we focus on fast lap times or marathon medals. Actually, we don't even keep a stopwatch at our Saturday runs!
+W: Wait—no timers at all?
+M: None. Most adults quit running because they feel judged by numbers on a screen. So we pair beginners with experienced runners at a conversational pace—meaning if you can't chat comfortably, you're going too fast. Once the pressure disappears, people keep showing up week after week.`,
+    questionPrompt:
+      '다음 인터뷰를 듣고, Coach Miller가 토요일 달리기 모임에서 초시계를 사용하지 않는 핵심 이유로 가장 적절한 것을 고르시오.',
+    options: [
+      '회원들의 달리기 기록을 앱으로 자동 측정하기 위해',
+      '마라톤 대회 입상을 위한 장거리 훈련에 집중하기 위해',
+      '기록 경쟁의 부담을 없애 초보자도 꾸준히 참여하게 하기 위해',
+      '숙련된 주자들끼리 자유롭게 속도를 조절하도록 배려하기 위해',
+      '장비 구매 비용을 절감해 모임 회비를 낮추기 위해',
+    ],
+    correctChoice: 3,
+    styleNote:
+      'IB 패러프레이징 선택형: 대본의 일상 구어("feel judged by numbers", "Once the pressure disappears, people keep showing up")를 선택지에서 간결한 개념어로 재진술.',
+  },
 ];
 
 export const PAST_DB_STATS = {
