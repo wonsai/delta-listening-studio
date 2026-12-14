@@ -1073,7 +1073,7 @@ export const QUESTION_FORMATS: QuestionFormatMeta[] = [
   },
   {
     id: 'short_kr',
-    label: '대구형 우리말 의도·이유·함축 서술형',
+    label: '우리말 의도·이유·함축 서술형',
     shortBadge: '우리말 서술형',
     isConstructed: true,
     group: 'daegu_ib',
@@ -1081,7 +1081,7 @@ export const QUESTION_FORMATS: QuestionFormatMeta[] = [
     typicalMarks: '3~4점',
     ibTextPairing: '음성 메시지 · 대화 · 강연',
     description: '음성 메시지·대화를 듣고 화자의 궁극적 의도(요청 사항), 이유, 함축적 의미를 우리말로 서술',
-    pdfRef: '대구형 · 우리말 서술',
+    pdfRef: 'IB 확장 · 우리말 서술',
   },
   {
     id: 'mcq_5',

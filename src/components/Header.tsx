@@ -12,7 +12,6 @@ import {
   ChevronUp,
   Home,
 } from 'lucide-react';
-import { DAEGU_EDU_LOGO } from '../assets/daeguEduLogo';
 import {
   GEMINI_MODEL_OPTIONS,
   getSavedModelPreference,
@@ -33,7 +32,7 @@ interface HeaderProps {
 }
 
 const STEPS = [
-  { num: 1, title: '평가 유형 · 학년 선택', shortTitle: '유형·학년', sub: '대구형(IB) / 기존 객관식' },
+  { num: 1, title: '평가 유형 · 학년 선택', shortTitle: '유형·학년', sub: 'IB형 / 수능 객관식' },
   { num: 2, title: '출제 파라미터 설정', shortTitle: '파라미터', sub: '성취기준 · 어휘 · 지시어' },
   { num: 3, title: 'AI 출제 · 문항 편집', shortTitle: '문항 편집', sub: '원안 서식 인라인 수정' },
   { num: 4, title: '원어민 음성 · HWPX 출력', shortTitle: '음성·HWPX', sub: 'MP3 다운 · 한글 파일' },
@@ -174,12 +173,7 @@ export const Header: React.FC<HeaderProps> = ({
                 className="flex items-center gap-2 shrink-0 text-left hover:opacity-85 transition"
                 title="1단계 처음으로 이동"
               >
-                <img
-                  src={DAEGU_EDU_LOGO}
-                  alt="대구광역시교육청 로고"
-                  className="w-6 h-6 object-contain shrink-0"
-                />
-                <span className="hidden sm:inline text-sm font-extrabold tracking-tight text-[#09396A]">
+                <span className="text-sm font-extrabold tracking-tight text-[#09396A]">
                   DELTA 출제 스튜디오
                 </span>
               </button>
@@ -313,17 +307,8 @@ export const Header: React.FC<HeaderProps> = ({
                 className="flex items-center gap-3 cursor-pointer"
                 onClick={() => onSelectStep(1)}
               >
-                <img
-                  src={DAEGU_EDU_LOGO}
-                  alt="대구광역시교육청 로고"
-                  className="w-11 h-11 object-contain shrink-0 drop-shadow-2xs"
-                />
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-extrabold text-[#E6002D] tracking-tight">
-                      대구광역시교육청
-                    </span>
-                    <span className="text-slate-300">·</span>
                     <span className="text-lg font-extrabold tracking-tight text-[#09396A]">
                       DELTA 출제 스튜디오
                     </span>
@@ -332,7 +317,7 @@ export const Header: React.FC<HeaderProps> = ({
                     </span>
                   </div>
                   <p className="text-xs text-slate-500">
-                    대구형 영어듣기 평가 출제 도움(영어 음원 제작, 문항 편집 등)
+                    영어듣기 평가 출제 도움(영어 음원 제작, 문항 편집 등)
                   </p>
                 </div>
               </div>

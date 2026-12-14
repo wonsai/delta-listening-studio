@@ -13,7 +13,6 @@ import {
   SchoolLevel,
   VocabLevelId,
 } from '../types/assessment';
-import { DAEGU_EDU_LOGO } from '../assets/daeguEduLogo';
 import {
   EVAL_PURPOSES,
   getSubjectInfo,
@@ -144,28 +143,23 @@ export const Step1TypeGrade: React.FC<Step1Props> = ({
       {/* 안내 헤더 */}
       <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-          <img
-            src={DAEGU_EDU_LOGO}
-            alt="대한민국 교육수도 대구 · 대구광역시교육청"
-            className="w-16 h-16 object-contain shrink-0 drop-shadow-xs"
-          />
           <div>
             <div className="flex items-center gap-2 text-xs font-extrabold text-[#357DC7] uppercase tracking-wider mb-1">
               <Sparkles className="w-4 h-4" />
-              STEP 1 OF 4 · 대구광역시교육청 영어듣기 평가 체제 및 대상 학년 설정
+              STEP 1 OF 4 · 영어듣기 평가 체제 및 대상 학년 설정
             </div>
             <h1 className="text-2xl font-extrabold text-[#09396A]">
               어떤 유형의 영어듣기 평가 문항을 출제하시겠습니까?
             </h1>
             <p className="text-sm text-slate-600 mt-1">
-              대구형(IB·사고력 서답/선택형)과 기존 영어듣기 유형(100% 5지선다 객관식) 중 원하는 평가 방식을 선택하고 학년·과목을 지정해 주세요.
+              IB형(서답·사고력/선택형)과 기존 영어듣기 유형(100% 5지선다 객관식) 중 원하는 평가 방식을 선택하고 학년·과목을 지정해 주세요.
             </p>
           </div>
         </div>
 
         {/* 평가 유형 선택 대형 카드 2종 */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-6">
-          {/* 대구형 카드 */}
+          {/* IB형 카드 */}
           <button
             type="button"
             onClick={() => handleModeSelect('ib')}
@@ -192,7 +186,7 @@ export const Step1TypeGrade: React.FC<Step1Props> = ({
                 IB DP English B Paper 2 기출 유형 반영
               </div>
               <h2 className="text-lg font-extrabold text-slate-900">
-                대구형 영어듣기 평가 (IB · 서답형/선택형)
+                IB형 영어듣기 평가 (IB · 서답형/선택형)
               </h2>
               <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
                 실제 <b>IB DP English B Paper 2 Listening 기출 6유형</b>(3지선다 A~C, 3단어 이내 빈칸 완성, 참인 진술 복수 선택, 영어 단답형, 화자·관점 매칭표, 정보·문장 연결 매칭)과 <b>IB 확장 사고력 서답 3유형</b>(T/F+근거, 순서 배열, 우리말 서술)을 설계합니다.
@@ -202,7 +196,7 @@ export const Step1TypeGrade: React.FC<Step1Props> = ({
             <ul className="mt-4 pt-3 border-t border-slate-200/80 space-y-1.5 text-xs text-slate-700">
               <li className="flex items-center gap-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#357DC7]" />
-                IB Paper 2 공식 기출 6유형 + IB 확장·대구형 사고력 서답 3유형
+                IB Paper 2 기출 6유형 + IB 확장 사고력 서답 3유형
               </li>
               <li className="flex items-center gap-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#357DC7]" />
@@ -403,7 +397,7 @@ export const Step1TypeGrade: React.FC<Step1Props> = ({
               type="text"
               value={params.assessmentTitle}
               onChange={(e) => onChangeParams({ assessmentTitle: e.target.value })}
-              placeholder="예: 2026학년도 1학기 대구형 영어듣기 평가 출제 원안"
+              placeholder="예: 2026학년도 1학기 영어듣기 평가 출제 원안"
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#357DC7]"
             />
           </div>
@@ -417,7 +411,7 @@ export const Step1TypeGrade: React.FC<Step1Props> = ({
               type="text"
               value={params.schoolName}
               onChange={(e) => onChangeParams({ schoolName: e.target.value })}
-              placeholder="예: 대구서부고등학교"
+              placeholder="예: ○○고등학교"
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#357DC7]"
             />
           </div>

@@ -519,7 +519,7 @@ export const Step2Parameters: React.FC<Step2Props> = ({
             <h1 className="text-2xl font-extrabold text-[#09396A]">
               {setupMode === 'simple'
                 ? params.mode === 'ib'
-                  ? '대구형(IB) 문항 유형과 핵심 조건을 선택하세요'
+                  ? 'IB형 문항 유형과 핵심 조건을 선택하세요'
                   : '수능 영어 듣기 유형(1~17번)과 핵심 조건을 선택하세요'
                 : '성취기준 · 어휘 수준 · 문항별 세부 조건을 조정하세요'}
             </h1>
@@ -527,7 +527,7 @@ export const Step2Parameters: React.FC<Step2Props> = ({
               현재 선택:{' '}
               <span className="font-bold text-[#09396A]">
                 {params.mode === 'ib'
-                  ? '대구형(IB Paper 2 · DELTA 서답/선택형)'
+                  ? 'IB형(IB Paper 2 · 서답/선택형)'
                   : '기존형(수능 영어 듣기 1~17번 · 5지선다)'}
               </span>{' '}
               ·{' '}
@@ -600,7 +600,7 @@ export const Step2Parameters: React.FC<Step2Props> = ({
                 <Wand2 className="w-5 h-5 text-[#357DC7]" />
                 <h2 className="text-base font-extrabold text-slate-900">
                   {params.mode === 'ib'
-                    ? '대구형(IB) 원클릭 추천 세트'
+                    ? 'IB형 원클릭 추천 세트'
                     : '수능 영어 듣기 원클릭 추천 세트'}
                 </h2>
               </div>
@@ -1515,7 +1515,7 @@ export const Step2Parameters: React.FC<Step2Props> = ({
         {/* DELTA 수행지시어 10종 */}
         <div className="pt-4 border-t border-slate-100">
           <label className="block text-xs font-bold text-slate-700 mb-2">
-            DELTA 수행지시어 지정 (대구미래역량교육과정 영어 Ⅱ-5 수행 지시어 10종)
+            수행지시어 지정 (영어 평가 수행 지시어 10종)
           </label>
           <div className="flex flex-wrap gap-1.5">
             <button

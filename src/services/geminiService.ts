@@ -605,7 +605,7 @@ const ITEM_SCHEMA = {
     },
     directive: {
       type: 'STRING',
-      description: '대구미래역량교육과정 10대 수행지시어(파악, 분석, 조직, 제시, 묘사, 설명, 요약, 상호작용, 추론, 활용) 중 하나',
+      description: '영어 평가 10대 수행지시어(파악, 분석, 조직, 제시, 묘사, 설명, 요약, 상호작용, 추론, 활용) 중 하나',
     },
     skill: { type: 'STRING' },
     topic: { type: 'STRING' },
@@ -811,7 +811,7 @@ function normalizeGeneratedItem(
       : params.mode === 'std'
       ? '수능형 영어듣기평가(5지선다 객관식)'
       : questionFormat === 'ib_mcq_3'
-      ? '대구형(IB) 영어듣기 평가(3지선다 선택형)'
+      ? 'IB형 영어듣기 평가(3지선다 선택형)'
       : '정기시험(선택형)',
     achievementStandard: canonicalizeAchievementStandard(
       String(raw.achievementStandard || ''),
@@ -926,7 +926,7 @@ export async function generateListeningItems(
     ? `반드시 지정된 수행지시어 「${params.selectedDirective}」(${
         DIRECTIVES.find((d) => d.value === params.selectedDirective)?.description || ''
       })의 사고 과정이 드러나도록 설계하세요.`
-    : `각 문항의 성취기준과 평가 기능에 부합하는 대구미래역량교육과정 10대 수행지시어(파악, 분석, 조직, 제시, 묘사, 설명, 요약, 상호작용, 추론, 활용)를 정확히 배정하세요.`;
+    : `각 문항의 성취기준과 평가 기능에 부합하는 10대 수행지시어(파악, 분석, 조직, 제시, 묘사, 설명, 요약, 상호작용, 추론, 활용)를 정확히 배정하세요.`;
 
   const difficultyGuide = buildDifficultyListeningGuide(
     params.difficulty,
@@ -947,7 +947,7 @@ export async function generateListeningItems(
   );
   const referenceBlock = formatReferenceExamplesForPrompt(selectedRefs);
 
-  const systemInstruction = `당신은 대한민국 대구광역시교육청 'DELTA(대구형 영어듣기 교수·평가 플랫폼)' 수석 출제위원이자, IB DP English B Paper 2 · 대학수학능력시험 영어 듣기 출제 전문가 및 원어민 영어듣기 대본 감수자입니다.
+  const systemInstruction = `당신은 'DELTA 영어듣기 평가 출제 스튜디오' 수석 출제위원이자, IB DP English B Paper 2 · 대학수학능력시험 영어 듣기 출제 전문가 및 원어민 영어듣기 대본 감수자입니다.
 교사가 설정한 평가 유형, 학년/과목, 성취기준, 수행지시어, 소재, 어휘 수준 및 목표 어휘 수에 맞추어 학교 정기고사 및 수행평가에 즉시 투입할 수 있는 최고 품질의 영어듣기 평가 문항 원안을 출제합니다.
 
 [절대 준수 원칙 A · 원어민 자연 구어체(Natural Spoken English) & 직역 금지]
@@ -1010,14 +1010,14 @@ export async function generateListeningItems(
      * questionPrompt에 "Match each item/first half (1–4) with the correct description/ending (A–F). There are two extra options you do not need."(또는 한국어 병기)를 명확히 지시하세요.
      * stimulusTitle에 "[Match the Information / Sentence Halves]" 등 제목을 쓰고, stimulusBody에 좌측 항목 (1)~(4)와 우측 보기 A.~F.(정답 4개 + 여분 오답 2개)를 깔끔하게 구분하여 제시하세요.
      * modelAnswer에 각 번호별 정답 알파벳(예: "(1) C  (2) A  (3) F  (4) D")을 명확히 기재하고, rubricRows에 항목당 1점 기준의 부분점수 채점 기준표(최고 점수는 totalMarks와 일치)를 작성하세요.
-   [B. IB 확장 · 대구형 사고력 서답 유형 3종]
+   [B. IB 확장 · 사고력 서답 유형 3종]
    - tf_justify (진위(T/F) 판별 및 근거 서술형):
      * stimulusTitle에 "[True / False & Justification]" 등 제목을 쓰고, stimulusBody에 2~3개의 진술문과 "(True / False) — Justification:" 작성란을 제시하세요.
      * modelAnswer에 각 문항의 T/F 판정과 대본 기반 핵심 근거(Justification)를 함께 제시하고, rubricRows에 판정+근거 결합 채점 기준표(최고 점수는 totalMarks와 일치, 판정만 맞고 근거가 틀린 경우 부분/0점 기준 명시)를 작성하세요.
    - ib_order (사건·절차 순서 배열형 — Put the events/steps in order):
      * stimulusTitle에 "[Order the Events / Steps]" 등 제목을 쓰고, stimulusBody에 대본 속 사건·절차 4~5개를 무작위 순서로 섞어 "(A) ...\\n(B) ...\\n(C) ...\\n(D) ..." 형태로 제시하세요.
      * modelAnswer에 올바른 순서(예: "(C) → (A) → (D) → (B)")를 제시하고, rubricRows에 부분점수 채점 기준표(최고 점수는 totalMarks와 일치)를 작성하세요.
-   - short_kr (대구형 우리말 의도·이유·함축 서술형):
+   - short_kr (우리말 의도·이유·함축 서술형):
      * stimulusBody에 "(1) 화자의 의도(요청 사항):\\n(2) 요청하게 된 이유:" 등 구체적 우리말 답안 작성 틀을 제시하세요.
      * modelAnswer에 각 소항목별 명확한 우리말 모범답안을 제시하고, rubricRows에 4점/2점/1점/0점(또는 3점/2점/1점/0점) 다단계 부분점수 채점 기준표(최고 점수는 totalMarks와 일치)를 작성하세요.
    [C. 기존 영어듣기 유형 — 대학수학능력시험(수능) 영어 듣기 1~17번 5지선다]
@@ -1090,8 +1090,8 @@ export async function generateListeningItems(
 
 - 평가 체제: ${
       params.mode === 'ib'
-        ? '대구형(IB) 영어듣기 평가 (IB DP English B Paper 2 공식 기출 6유형 + IB 확장·대구형 서답 3유형)'
-        : '기존 영어듣기 평가 (대학수학능력시험 영어 듣기 1~17번 공식 유형 · 100% 5지선다 객관식)'
+        ? 'IB형 영어듣기 평가 (IB DP English B Paper 2 기출 6유형 + IB 확장 서답 3유형)'
+        : '기존 영어듣기 평가 (대학수학능력시험 영어 듣기 1~17번 유형 · 100% 5지선다 객관식)'
     }
 - 학교급 / 학년 / 과목: ${params.schoolLevel}등학교 ${params.grade} / ${params.subject}
 - 평가 목적: ${params.evalPurpose}
@@ -1112,7 +1112,7 @@ ${chunkBlueprintLines}
           ? '교사가 수능 유형 자동 균형 배정을 선택했습니다. 설계표에 배정된 수능 1~17번 유형 순서와 규격을 정확히 준수하세요.'
           : `교사가 선택한 수능 유형(${params.selectedSkills.join(', ')})을 설계표 순서에 맞추어 정확히 출제하세요.`
         : params.selectedSkills.length === 0
-        ? '교사가 [성취기준 맞춤 자동 배정]을 선택했습니다. 각 문항에 배정된 성취기준과 대구형(IB) 문항 형식에 가장 타당한 평가 기능(skill)을 설계표의 추천 유형을 참고하여 정확히 출제하세요.'
+        ? '교사가 [성취기준 맞춤 자동 배정]을 선택했습니다. 각 문항에 배정된 성취기준과 IB형 문항 형식에 가장 타당한 평가 기능(skill)을 설계표의 추천 유형을 참고하여 정확히 출제하세요.'
         : `교사가 지정한 유형(${params.selectedSkills.join(', ')})을 설계표 순서에 맞추어 정확히 출제하세요.`
     }
 - 수행지시어 지침: ${directiveGuide}
@@ -1266,7 +1266,7 @@ export async function refineSingleItem(
     currentItem.vocabLevelId
   );
 
-  const systemInstruction = `당신은 대구광역시교육청 중등 영어듣기 출제 전문 AI 보조교사이자 원어민 구어체 감수자입니다.
+  const systemInstruction = `당신은 중등 영어듣기 출제 전문 AI 보조교사이자 원어민 구어체 감수자입니다.
 교사가 현재 편집 중인 문항 데이터(JSON)를 바탕으로 교사의 수정 요청사항을 정확히 반영하여 개선된 단일 문항 JSON을 반환하세요.
 [필수 준수 원칙]
 1. 원어민 자연 구어체: 한국어 직역(예: meteorological center, ecological transition 등)과 일상 대화에 어색한 문어체/전문어(utilize, commence, relocate, rectify 등)를 피하고 원어민이 실제 말하는 쉬운 구어 표현으로 작성하세요.

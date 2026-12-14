@@ -23,7 +23,6 @@ import {
 } from './services/geminiService';
 import { validateListeningItem } from './services/itemValidator';
 import { sanitizeFilename, triggerBlobDownload } from './services/hwpxService';
-import { DAEGU_EDU_LOGO } from './assets/daeguEduLogo';
 import { Header } from './components/Header';
 import { LandingIntro } from './components/LandingIntro';
 import { Step1TypeGrade } from './components/Step1TypeGrade';
@@ -53,7 +52,7 @@ const INITIAL_PARAMS: GenerationParams = {
   grade: '1학년',
   subject: '공통영어1',
   evalPurpose: '정기시험 혹은 수행평가(서술형/서답형)',
-  assessmentTitle: '2026학년도 1학기 대구형 영어듣기 평가 출제 원안',
+  assessmentTitle: '2026학년도 1학기 영어듣기 평가 출제 원안',
   schoolName: '',
   itemCount: 4,
   questionFormatMode: 'auto',
@@ -225,7 +224,7 @@ export const App: React.FC = () => {
 
     setGenerating(true);
     setGenerateError(null);
-    setStatusMessage('대구형 교육과정 성취기준 및 어휘 수준 분석 중...');
+    setStatusMessage('2022 개정 교육과정 성취기준 및 어휘 수준 분석 중...');
     setToast(null);
 
     try {
@@ -771,13 +770,8 @@ export const App: React.FC = () => {
       <footer className="border-t border-slate-200 bg-white py-4 px-4 sm:px-6 text-center text-xs text-slate-500">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-2">
-            <img
-              src={DAEGU_EDU_LOGO}
-              alt="대구광역시교육청"
-              className="w-5 h-5 object-contain"
-            />
             <span>
-              <strong className="text-[#09396A]">대구광역시교육청 · DELTA 대구형 영어듣기 출제 스튜디오</strong> · 2022 개정 교육과정 성취기준
+              <strong className="text-[#09396A]">DELTA 영어듣기 출제 스튜디오</strong> · 2022 개정 교육과정 성취기준
             </span>
           </span>
           <span>교사 출제·인쇄 전용 (원어민 MP3 음원 + 한컴 HWPX 문서 출력)</span>

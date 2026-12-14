@@ -330,7 +330,7 @@ export async function buildMasterSpecHwpx(
   const st = createStylePalette(doc);
 
   // 상단 제목 배너
-  doc.addParagraph(params.assessmentTitle || '2026학년도 대구형 영어듣기 평가 출제 원안', {
+  doc.addParagraph(params.assessmentTitle || '2026학년도 영어듣기 평가 출제 원안', {
     charPrIdRef: st.charTitle,
     paraPrIdRef: st.paraCenter,
   });
@@ -345,7 +345,7 @@ export async function buildMasterSpecHwpx(
   setCellSimpleText(
     metaTbl.cell(0, 0),
     sec,
-    params.mode === 'ib' ? '대구형 (IB·사고력)' : '기존 영어듣기형',
+    params.mode === 'ib' ? 'IB형 (서답·사고력)' : '기존 영어듣기형',
     {
       charPrId: st.charAccentNavy,
       paraPrId: st.paraCenter,
@@ -778,7 +778,11 @@ export interface OfficialExamComposition {
 
 export function deriveDefaultCoverTitle(assessmentTitle?: string): string {
   const raw = (assessmentTitle || '').trim();
-  if (!raw || raw === '2026학년도 1학기 대구형 영어듣기 평가 출제 원안') {
+  if (
+    !raw ||
+    raw === '2026학년도 1학기 영어듣기 평가 출제 원안' ||
+    raw === '2026학년도 1학기 대구형 영어듣기 평가 출제 원안'
+  ) {
     return '2026학년도 2학기 기말시험 문제지 표지';
   }
   if (raw.endsWith('문제지 표지')) return raw;
@@ -1174,7 +1178,7 @@ export async function buildOfficialExamHwpx(
 
   const subjectCode = (options?.subjectCode ?? '').trim() || '01';
   const schoolName =
-    (options?.schoolName ?? params.schoolName ?? '').trim() || '대구서부고등학교';
+    (options?.schoolName ?? params.schoolName ?? '').trim() || '○○고등학교';
   const gradeNum =
     (params.grade || '').replace(/[^0-9]/g, '').trim() ||
     (params.grade || '').replace(/학년/g, '').trim() ||
@@ -2102,7 +2106,7 @@ export function sanitizeFilename(name: string): string {
     name
       .replace(/[\\/:*?"<>|]+/g, '_')
       .replace(/\s+/g, '_')
-      .slice(0, 60) || '대구형_영어듣기_출제문항'
+      .slice(0, 60) || '영어듣기_출제문항'
   );
 }
 

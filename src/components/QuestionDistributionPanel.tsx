@@ -65,7 +65,7 @@ const IB_QUICK_SETS: Array<{
   {
     id: 'ib_daegu_hybrid',
     label: 'IB + 우리말 서술 혼합',
-    hint: 'IB Paper 2 핵심 유형 + 대구형 우리말 서술 결합',
+    hint: 'IB Paper 2 핵심 유형 + 우리말 서술 결합',
   },
 ];
 
@@ -815,7 +815,7 @@ export const QuestionDistributionPanel: React.FC<QuestionDistributionPanelProps>
               IB Paper 2 기출 반영
             </span>
             <h3 className="text-sm font-extrabold text-slate-900">
-              대구형(IB 기출 유형) 문항 형식 배분 방식 ({params.itemCount}문항 연동)
+              IB형(기출 유형) 문항 형식 배분 방식 ({params.itemCount}문항 연동)
             </h3>
           </div>
           <p className="text-[11px] text-slate-500 mt-1">
@@ -959,10 +959,10 @@ export const QuestionDistributionPanel: React.FC<QuestionDistributionPanelProps>
         ibPaper2Formats
       )}
 
-      {/* 그룹 2: IB 확장 · 대구형 사고력 서답 유형 (3종) */}
+      {/* 그룹 2: IB 확장 · 사고력 서답 유형 (3종) */}
       {renderIbFormatGroup(
-        'IB 확장 · 대구형 사고력 서답 유형 (3종)',
-        'IB MYP·DP 근거 판별 / 순서 조직 및 대구형 우리말 서술 연계',
+        'IB 확장 · 사고력 서답 유형 (3종)',
+        'IB MYP·DP 근거 판별 / 순서 조직 및 우리말 서술 연계',
         'emerald',
         ibExtensionFormats
       )}
@@ -972,7 +972,7 @@ export const QuestionDistributionPanel: React.FC<QuestionDistributionPanelProps>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-xs font-extrabold">
             <BookOpenCheck className="w-4 h-4 text-sky-300" />
-            실시간 대구형(IB) 문항 배정 설계표 ({params.itemCount}문항 연동 미리보기)
+            실시간 IB형 문항 배정 설계표 ({params.itemCount}문항 연동 미리보기)
           </div>
           <span className="text-[10px] text-blue-200">
             IB Markscheme(허용/불허·부분점수) 및 수행지시어 자동 연계

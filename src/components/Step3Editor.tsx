@@ -220,7 +220,7 @@ export const Step3Editor: React.FC<Step3Props> = ({
       evalMethod: isConstructed
         ? '정기시험 혹은 수행평가(서술형/서답형)'
         : fmt === 'ib_mcq_3'
-        ? '대구형(IB) 영어듣기 평가(3지선다 선택형)'
+        ? 'IB형 영어듣기 평가(3지선다 선택형)'
         : '정기시험(선택형)',
     });
   };

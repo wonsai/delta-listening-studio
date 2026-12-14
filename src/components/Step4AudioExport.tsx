@@ -99,7 +99,7 @@ export const Step4AudioExport: React.FC<Step4Props> = ({
   const [examPeriod, setExamPeriod] = useState('1');
   const [subjectCode, setSubjectCode] = useState('01');
   const [schoolNameInput, setSchoolNameInput] = useState(
-    () => params.schoolName.trim() || '대구서부고등학교'
+    () => params.schoolName.trim() || '○○고등학교'
   );
   const [pageCountOverride, setPageCountOverride] = useState('');
   const [numberingMode, setNumberingMode] =
@@ -119,7 +119,7 @@ export const Step4AudioExport: React.FC<Step4Props> = ({
     examDate,
     examPeriod,
     subjectCode,
-    schoolName: schoolNameInput.trim() || params.schoolName.trim() || '대구서부고등학교',
+    schoolName: schoolNameInput.trim() || params.schoolName.trim() || '○○고등학교',
     pageCountOverride,
     numberingMode,
   };
@@ -392,10 +392,10 @@ export const Step4AudioExport: React.FC<Step4Props> = ({
                     : 'bg-slate-100 text-slate-700'
                 }`}
               >
-                {params.mode === 'ib' ? '대구형 (IB·사고력)' : '기존 100% 객관식'}
+                {params.mode === 'ib' ? 'IB형 (서답·사고력)' : '기존 100% 객관식'}
               </span>
               <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
-                {params.assessmentTitle || '대구형 영어듣기 평가 출제 문항'}
+                {params.assessmentTitle || '영어듣기 평가 출제 문항'}
               </h2>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -607,7 +607,7 @@ export const Step4AudioExport: React.FC<Step4Props> = ({
                   type="text"
                   value={schoolNameInput}
                   onChange={(e) => setSchoolNameInput(e.target.value)}
-                  placeholder="대구서부고등학교"
+                  placeholder="예: ○○고등학교"
                   className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
                 />
               </div>
