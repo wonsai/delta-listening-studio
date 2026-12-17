@@ -18,6 +18,19 @@ import {
   getSubjectInfo,
   getSubjectsForSchoolAndGrade,
 } from '../data/taxonomy';
+import { getGradeCorpusProfile } from '../data/corpusBenchmarks';
+
+function getRecommendedWordCount(
+  mode: AssessmentMode,
+  schoolLevel: SchoolLevel,
+  grade: string
+): number {
+  const profile = getGradeCorpusProfile(schoolLevel, grade);
+  if (mode === 'ib') {
+    return Math.round((profile.recommendedWordCount * 1.15) / 5) * 5;
+  }
+  return profile.recommendedWordCount;
+}
 
 interface Step1Props {
   params: GenerationParams;
@@ -31,6 +44,11 @@ export const Step1TypeGrade: React.FC<Step1Props> = ({
   onNext,
 }) => {
   const handleModeSelect = (mode: AssessmentMode) => {
+    const nextTargetWc = getRecommendedWordCount(
+      mode,
+      params.schoolLevel,
+      params.grade
+    );
     if (mode === 'std') {
       onChangeParams({
         mode: 'std',
@@ -38,6 +56,7 @@ export const Step1TypeGrade: React.FC<Step1Props> = ({
         questionFormats: ['mcq_5'],
         stdTypeMode: 'auto',
         evalPurpose: '학교 자체 영어듣기능력평가(100% 객관식)',
+        targetWordCount: nextTargetWc,
         selectedStandards: [],
         selectedSkills: [],
       });
@@ -54,6 +73,7 @@ export const Step1TypeGrade: React.FC<Step1Props> = ({
           'ib_match_info',
         ],
         evalPurpose: '정기시험 혹은 수행평가(서술형/서답형)',
+        targetWordCount: nextTargetWc,
         selectedStandards: [],
         selectedSkills: [],
       });
@@ -67,7 +87,7 @@ export const Step1TypeGrade: React.FC<Step1Props> = ({
         grade: '2학년',
         subject: '영어',
         vocabLevelId: 'mid_basic',
-        targetWordCount: 95,
+        targetWordCount: getRecommendedWordCount(params.mode, '중', '2학년'),
         selectedStandards: [],
         selectedSkills: [],
       });
@@ -77,7 +97,7 @@ export const Step1TypeGrade: React.FC<Step1Props> = ({
         grade: '1학년',
         subject: '공통영어1',
         vocabLevelId: 'high1_common',
-        targetWordCount: 120,
+        targetWordCount: getRecommendedWordCount(params.mode, '고', '1학년'),
         selectedStandards: [],
         selectedSkills: [],
       });
@@ -90,25 +110,25 @@ export const Step1TypeGrade: React.FC<Step1Props> = ({
 
     let nextSubj = params.subject;
     let vocabLevelId: VocabLevelId = params.vocabLevelId;
-    let targetWordCount = params.targetWordCount;
+    const targetWordCount = getRecommendedWordCount(
+      params.mode,
+      params.schoolLevel,
+      grade
+    );
 
     if (params.schoolLevel === '고') {
       if (grade === '1학년') {
         nextSubj = currentStillValid ? params.subject : '공통영어1';
-        targetWordCount = 120;
       } else if (grade === '2학년') {
         nextSubj = currentStillValid ? params.subject : '영어Ⅰ';
-        targetWordCount = 140;
       } else {
         nextSubj = currentStillValid ? params.subject : '영어Ⅱ';
-        targetWordCount = 155;
       }
       vocabLevelId =
         getSubjectInfo(nextSubj)?.recommendedVocabLevel || vocabLevelId;
     } else {
       nextSubj = '영어';
       vocabLevelId = 'mid_basic';
-      targetWordCount = grade === '1학년' ? 75 : grade === '2학년' ? 95 : 110;
     }
 
     onChangeParams({

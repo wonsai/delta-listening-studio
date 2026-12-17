@@ -243,7 +243,10 @@ export const App: React.FC = () => {
       setCurrentStep(3);
 
       const reports = numbered.map((it) =>
-        validateListeningItem(it, params.targetWordCount)
+        validateListeningItem(it, params.targetWordCount, {
+          schoolLevel: params.schoolLevel,
+          grade: params.grade,
+        })
       );
       const totalErrors = reports.reduce((s, r) => s + r.errorCount, 0);
       const totalWarnings = reports.reduce((s, r) => s + r.warningCount, 0);

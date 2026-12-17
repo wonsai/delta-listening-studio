@@ -1,4 +1,17 @@
-import { DifficultyLevel, ListeningItem, VocabLevelId } from '../types/assessment';
+import {
+  DifficultyLevel,
+  ListeningItem,
+  SchoolLevel,
+  VocabLevelId,
+} from '../types/assessment';
+import {
+  GRADE_CORPUS_PROFILES,
+  GradeBenchmarkKey,
+  HIGH_CORPUS_VERIFIED_WORDS,
+  MID_CORPUS_VERIFIED_WORDS,
+  getGradeCorpusProfile,
+  parseGradeKeyFromLabel,
+} from '../data/corpusBenchmarks';
 import { countTranscriptWords, detectSpeakers, parseScript } from './wordUtils';
 
 export type ValidationSeverity = 'error' | 'warning' | 'info';
@@ -27,6 +40,12 @@ export interface FlaggedVocabItem {
   severity: 'warning' | 'error';
 }
 
+export interface CorpusFitSummary {
+  gradeKey: GradeBenchmarkKey;
+  score: number; // 0~100 기출 적합도 지수
+  benchmarkSummary: string;
+}
+
 export interface ItemValidationReport {
   status: 'pass' | 'warning' | 'error';
   errorCount: number;
@@ -39,7 +58,9 @@ export interface ItemValidationReport {
     avgSentenceWords: number;
     maxSentenceWords: number;
     speakerCount: number;
+    turnCount: number;
   };
+  corpusFit: CorpusFitSummary;
 }
 
 // 1) 듣기 평가인데 읽기 문형으로 변질된 금지 표현 패턴
@@ -395,21 +416,42 @@ function hasEnglishLetters(text: string): boolean {
   return /[A-Za-z]{2,}/.test(text);
 }
 
+export interface ValidationContext {
+  schoolLevel?: SchoolLevel;
+  grade?: string;
+}
+
+const CONTRACTION_PATTERN =
+  /\b(?:i'm|i've|i'll|i'd|you're|you've|you'll|you'd|he's|she's|it's|we're|we've|we'll|they're|they've|they'll|that's|there's|here's|what's|who's|let's|don't|doesn't|didn't|won't|wouldn't|can't|couldn't|shouldn't|isn't|aren't|wasn't|weren't|haven't|hasn't)\b/i;
+
+const UNCONTRACTED_STIFF_PATTERN =
+  /\b(?:I am|do not|does not|did not|will not|cannot|it is|that is|we are|you are|they are|I will|I have)\b/;
+
 /**
- * 단일 문항에 대해 즉시(0ms, API 호출 없음) 듣기 타당도·구어체·어휘 난이도·구조 무결성을 검증합니다.
+ * 단일 문항에 대해 즉시(0ms, API 호출 없음) 듣기 타당도·구어체·학년별 실기출 어휘/문장 길이·유형별 구조 무결성을 검증합니다.
  */
 export function validateListeningItem(
   item: ListeningItem,
-  expectedWordCount?: number
+  expectedWordCount?: number,
+  context?: ValidationContext
 ): ItemValidationReport {
   const issues: ValidationIssue[] = [];
   const flaggedVocab: FlaggedVocabItem[] = [];
   const seenFlagged = new Set<string>();
 
+  const gradeProfile = context?.schoolLevel
+    ? getGradeCorpusProfile(context.schoolLevel, context.grade)
+    : GRADE_CORPUS_PROFILES[
+        parseGradeKeyFromLabel(item.gradeSubject, item.vocabLevelId)
+      ];
+  const isMidGrade = gradeProfile.schoolLevel === '중';
+  const gradeNum = Number(gradeProfile.key.slice(1)) || 2;
+
   const segs = parseScript(item.transcript, 0, 0);
   const bodyText = segs.map((s) => s.text).join(' ').trim();
   const wordCount = countTranscriptWords(item.transcript);
   const speakers = detectSpeakers(item.transcript);
+  const turnCount = segs.filter((s) => s.spk !== 'D').length;
 
   const sentences = bodyText
     ? bodyText
@@ -526,7 +568,7 @@ export function validateListeningItem(
   }
 
   // -------------------------------------------------------------------------
-  // 3. 난이도 대비 과도한 장음절 저빈도 어휘 & 긴 문장 감지
+  // 3. 학년별 실기출 코퍼스 기반 어휘 난이도 & 문장 길이·구어체 감지
   // -------------------------------------------------------------------------
   if (bodyText) {
     const hardWordLimitRank =
@@ -536,18 +578,23 @@ export function validateListeningItem(
         ? currentRank + 1
         : currentRank;
 
-    // 4음절 이상이면서 일상 화이트리스트에 없고 고유명사(문두 제외 대문자)도 아닌 단어 탐지
+    // 1,237문항 실기출 검증 어휘 사전(MID 277 + HIGH 774) + 공통 안전 화이트리스트로 오탐 방지
     const rawTokens = bodyText.match(/\b[A-Za-z]{9,}\b/g) || [];
     const hardCandidates: string[] = [];
 
     for (const tok of rawTokens) {
       const lower = tok.toLowerCase();
       if (SAFE_COMMON_LONG_WORDS.has(lower)) continue;
+      if (MID_CORPUS_VERIFIED_WORDS.has(lower)) continue;
+      if (!isMidGrade && HIGH_CORPUS_VERIFIED_WORDS.has(lower)) continue;
       if (seenFlagged.has(lower)) continue;
+
       const syl = estimateSyllables(lower);
-      // 난이도 하/중(high1 이하)은 4음절 이상, 상/high2 이상은 5음절 이상 또는 13글자 이상
+      // 중1·중2는 실기출 미출현 4음절/11글자+부터 엄격 점검, 중3·고1은 4음절/12글자+, 고2·고3은 5음절/14글자+
       const isHard =
-        hardWordLimitRank <= 2
+        isMidGrade && gradeNum <= 2
+          ? syl >= 4 || lower.length >= 11
+          : hardWordLimitRank <= 2
           ? syl >= 4 || lower.length >= 12
           : syl >= 5 || lower.length >= 14;
       if (isHard) {
@@ -555,8 +602,8 @@ export function validateListeningItem(
         hardCandidates.push(tok);
         flaggedVocab.push({
           word: tok,
-          reason: `듣기 1회 청취 시 부담이 큰 장음절/저빈도 의심 어휘 (${syl}음절)`,
-          suggestion: '더 친숙한 일상 구어 어휘로 교체 검토',
+          reason: `${gradeProfile.key} 실기출 코퍼스 미출현 장음절/저빈도 어휘 (${syl}음절)`,
+          suggestion: `${gradeProfile.key} 수준 일상 구어 어휘로 교체 검토`,
           severity: 'warning',
         });
       }
@@ -567,30 +614,67 @@ export function validateListeningItem(
         id: 'hard-vocab-cluster',
         severity: 'warning',
         category: 'vocab_difficulty',
-        title: `듣기 난이도 초과 의심 어휘 ${hardCandidates.length}개 감지`,
-        detail: `감지 어휘: ${hardCandidates.slice(0, 6).join(', ')} — 현재 설정(${item.vocabLevelLabel} / 난이도 ${item.difficulty})에서 귀로 듣고 바로 이해하기 어려울 수 있습니다.`,
+        title: `${gradeProfile.key} 기출 수준 초과 의심 어휘 ${hardCandidates.length}개 감지`,
+        detail: `감지 어휘: ${hardCandidates.slice(0, 6).join(', ')} — ${gradeProfile.key} 실기출(${gradeProfile.sampleCount}문항) 코퍼스에 없는 저빈도·장음절 어휘로 귀로 듣고 바로 이해하기 어려울 수 있습니다.`,
         matchedText: hardCandidates.slice(0, 6).join(', '),
-        suggestion: '보다 친숙한 구어체 기본 어휘로 풀어서 표현하는 것을 권장합니다.',
-        autoFixHint: `대본에서 듣기에 다소 어려운 어휘(${hardCandidates.slice(0, 6).join(', ')})를 현재 수준(${item.vocabLevelLabel}, 난이도 ${item.difficulty})에 맞는 자연스러운 일상 구어 어휘로 쉽게 바꿔 주세요.`,
+        suggestion: `${gradeProfile.key} 학습자가 친숙한 구어체 기본 어휘로 풀어서 표현하는 것을 권장합니다.`,
+        autoFixHint: `대본에서 ${gradeProfile.key} 수준에 다소 어려운 어휘(${hardCandidates.slice(0, 6).join(', ')})를 ${gradeProfile.key} 기출 수준의 자연스러운 일상 구어 어휘로 쉽게 바꿔 주세요.`,
       });
     }
 
-    // 한 문장 길이 과다 경고 (순간 청취 인지부하)
+    // 학년별 실기출 P90/P95 기준 한 문장 최대 길이 검증
     const maxAllowedSentenceLen =
       item.difficulty === '하'
-        ? 18
+        ? gradeProfile.maxSentenceP90 + 1
         : item.difficulty === '중'
-        ? 24
-        : 30;
+        ? gradeProfile.maxSentenceP95 + 2
+        : gradeProfile.maxSentenceP95 + 5;
     if (maxSentenceWords > maxAllowedSentenceLen) {
       issues.push({
         id: 'long-sentence',
         severity: 'warning',
         category: 'vocab_difficulty',
-        title: `호흡이 지나치게 긴 문장 포함 (최대 ${maxSentenceWords}단어)`,
-        detail: `난이도 '${item.difficulty}' 기준 한 문장 ${maxAllowedSentenceLen}단어 이하가 청취에 적합합니다. 문장을 두 개로 나누면 듣기 자연스러움이 크게 높아집니다.`,
+        title: `${gradeProfile.key} 기출 대비 호흡이 긴 문장 포함 (최대 ${maxSentenceWords}단어 / 기준 ${maxAllowedSentenceLen}단어 이하)`,
+        detail: `${gradeProfile.key} 실제 기출(${gradeProfile.sampleCount}문항)의 95%는 최장 문장이 ${gradeProfile.maxSentenceP95}단어 이하(평균 ${gradeProfile.avgSentenceMean}단어)입니다. 긴 문장을 두 개로 나누면 청취 자연스러움이 크게 높아집니다.`,
         suggestion: '긴 복문을 2개의 짧은 구어체 문장으로 분리하세요.',
-        autoFixHint: `대본에서 ${maxAllowedSentenceLen}단어를 넘는 긴 문장을 자연스러운 구어 호흡에 맞게 짧은 두 문장으로 나누어 주세요.`,
+        autoFixHint: `대본에서 ${maxAllowedSentenceLen}단어를 넘는 긴 문장을 ${gradeProfile.key} 실기출 호흡(평균 ${gradeProfile.avgSentenceMean}단어, 최대 ${maxAllowedSentenceLen}단어 이하)에 맞게 짧은 두 문장으로 나누어 주세요.`,
+      });
+    }
+
+    // 학년별 평균 문장 길이 과다 경고 (전반적으로 문어체 밀도가 지나치게 높은 경우)
+    const maxAvgSentenceLen =
+      Math.round(
+        (gradeProfile.avgSentenceP90 + (item.difficulty === '상' ? 4.5 : 3.0)) *
+          10
+      ) / 10;
+    if (sentenceCount >= 4 && avgSentenceWords > maxAvgSentenceLen) {
+      issues.push({
+        id: 'dense-avg-sentence',
+        severity: 'warning',
+        category: 'vocab_difficulty',
+        title: `${gradeProfile.key} 기출 대비 평균 문장 길이 과다 (평균 ${avgSentenceWords}단어 / 기준 ${maxAvgSentenceLen}단어 이하)`,
+        detail: `${gradeProfile.key} 실제 기출 평균 문장 길이는 ${gradeProfile.avgSentenceMean}단어(상위 10% 기준 ${gradeProfile.avgSentenceP90}단어)입니다.`,
+        suggestion: '문장 호흡을 전반적으로 더 간결한 구어체 단문으로 나누어 주세요.',
+        autoFixHint: `대본의 평균 문장 길이(${avgSentenceWords}단어)를 ${gradeProfile.key} 실기출 기준(${gradeProfile.avgSentenceMean}~${gradeProfile.avgSentenceP90}단어)에 맞춰 더 간결한 구어체 문장으로 다듬어 주세요.`,
+      });
+    }
+
+    // 구어체 축약형 사용 검증 (실제 시도교육청 대화문의 97~100%가 축약형 사용)
+    const activeSpeakerCount = speakers.filter((s) => s !== 'D').length;
+    if (
+      activeSpeakerCount >= 2 &&
+      wordCount >= 45 &&
+      !CONTRACTION_PATTERN.test(bodyText.replace(/’/g, "'")) &&
+      UNCONTRACTED_STIFF_PATTERN.test(bodyText)
+    ) {
+      issues.push({
+        id: 'dialogue-no-contractions',
+        severity: 'warning',
+        category: 'spoken_register',
+        title: '대화문에 원어민 구어 축약형(I’m, don’t, it’s 등)이 전혀 없음',
+        detail: `${gradeProfile.key} 실제 기출 대화문의 ${gradeProfile.dialogueContractionPct}%가 자연스러운 구어 축약형을 사용합니다. 축약형 없는 대화는 문어체처럼 딱딱하게 들립니다.`,
+        suggestion: 'I am → I’m, do not → don’t, will not → won’t, it is → it’s 등 자연스러운 구어 축약형을 반영하세요.',
+        autoFixHint: '대화문 전체를 원어민 실제 회화처럼 자연스러운 구어 축약형(I’m, don’t, it’s, I’ll, that’s 등)을 사용해 다듬어 주세요.',
       });
     }
   }
@@ -701,6 +785,135 @@ export function validateListeningItem(
           autoFixHint: `${expectedCount}개 선택지 전체를 하나의 언어(기출 기준 영어 또는 한국어)와 병렬 구조로 통일해 주세요.`,
         });
       }
+
+      // ---------------------------------------------------------------------
+      // 4-B. 유형별 기출 구조 무결성 검사 (1,292문항 실기출 패턴 기반)
+      // ---------------------------------------------------------------------
+      if (!isIb3) {
+        const sk = (item.skill || '').trim();
+
+        // (1) 숫자/금액 유형: 5개 선택지 오름차순 배열 검증
+        if (sk === '숫자') {
+          const parsedNums = opts.map((o) => {
+            const m = o.replace(/,/g, '').match(/\d+(?:\.\d+)?/);
+            return m ? Number(m[0]) : NaN;
+          });
+          if (parsedNums.every((n) => !Number.isNaN(n))) {
+            let ascending = true;
+            for (let i = 1; i < parsedNums.length; i++) {
+              if (parsedNums[i] < parsedNums[i - 1]) {
+                ascending = false;
+                break;
+              }
+            }
+            if (!ascending) {
+              issues.push({
+                id: 'mcq-number-not-ascending',
+                severity: 'warning',
+                category: 'structure',
+                title: '금액/숫자 선택지가 오름차순으로 정렬되지 않음',
+                detail: `현재 배열: ${opts.join(', ')} — 기출 표준에서는 금액·숫자 보기를 작은 값부터 오름차순으로 배열합니다.`,
+                suggestion: '5개 금액/숫자 선지를 오름차순으로 정렬하고 정답 번호(correctChoice)도 함께 맞추세요.',
+                autoFixHint: '5개 금액/숫자 선택지를 작은 값부터 오름차순으로 정렬하고, 변경된 위치에 맞게 정답 번호(correctChoice)와 해설을 함께 업데이트해 주세요.',
+              });
+            }
+          }
+        }
+
+        // (2) 도표 유형: stimulusBody 조건표 필수 확인
+        if (sk === '도표' && (item.stimulusBody || '').trim().length < 20) {
+          issues.push({
+            id: 'chart-missing-table',
+            severity: 'error',
+            category: 'structure',
+            title: '도표 선택 문항인데 조건 비교표(stimulusBody)가 누락되었습니다',
+            detail: '도표 문항은 학생이 보면서 조건을 소거할 수 있는 5개 후보((A)~(E)) 비교표가 반드시 제시되어야 합니다.',
+            autoFixHint: 'stimulusTitle과 stimulusBody에 (A)~(E) 5개 후보 모델과 3~4개 조건 열을 갖춘 영문 비교표를 작성하고 대본의 소거 조건과 100% 일치시켜 주세요.',
+          });
+        }
+
+        // (3) 상황 유형: 마지막 질문 문장("In this situation, what would ... say to ...?") 확인
+        if (
+          sk === '상황' &&
+          bodyText &&
+          !/what\s+would\s+.+\s+say\s+to/i.test(bodyText)
+        ) {
+          issues.push({
+            id: 'situation-missing-stem',
+            severity: 'warning',
+            category: 'structure',
+            title: '상황 설명 문항의 표준 마무리 질문 누락',
+            detail: '수능·시도교육청 상황 설명 기출은 반드시 "In this situation, what would [인물 A] most likely say to [인물 B]?"로 대본을 끝맺습니다.',
+            autoFixHint: '대본 마지막 문장을 "In this situation, what would [인물 A] most likely say to [인물 B]?" 형태로 마무리하고 해석도 맞춰 주세요.',
+          });
+        }
+
+        // (4) 짧은응답 / 긴응답: 대본 마지막에 정답 응답이 미리 노출되었는지 + 턴 수 점검
+        if (sk === '짧은응답' || sk === '긴응답' || sk === '듣고 응답하기') {
+          const correctOpt = (opts[(item.correctChoice || 1) - 1] || '').trim();
+          const lastSegText = segs.length > 0 ? segs[segs.length - 1].text.trim() : '';
+          if (correctOpt.length >= 12 && lastSegText.length >= 12) {
+            const normOpt = correctOpt.toLowerCase().replace(/[^a-z0-9\s]/g, '').trim();
+            const normLast = lastSegText.toLowerCase().replace(/[^a-z0-9\s]/g, '').trim();
+            if (normOpt && normLast && (normLast.includes(normOpt) || normOpt.includes(normLast))) {
+              issues.push({
+                id: 'response-leaked-in-transcript',
+                severity: 'error',
+                category: 'listening_validity',
+                title: '[응답 문항 오류] 정답 응답이 대본 마지막 발화에 이미 포함되어 있습니다',
+                detail: '응답 문항 대본은 반드시 정답 직전 상대방의 말에서 끝나야 합니다.',
+                autoFixHint: '대본 마지막 줄에 노출된 정답 응답을 제거하여, 응답 직전 상대방의 마지막 발화에서 대본이 자연스럽게 끝나도록 수정해 주세요.',
+              });
+            }
+          }
+          if (sk === '짧은응답' && turnCount > 6) {
+            issues.push({
+              id: 'short-response-too-many-turns',
+              severity: 'warning',
+              category: 'structure',
+              title: `짧은 응답 문항인데 대화 턴이 다소 많음 (${turnCount}턴 / 권장 3~5턴)`,
+              detail: '수능·시도교육청 짧은 응답 기출은 보통 3~5턴의 간결한 대화로 구성됩니다.',
+              autoFixHint: '짧은 응답 유형 규격에 맞게 대화를 3~5턴으로 간결하게 압축해 주세요.',
+            });
+          } else if (sk === '긴응답' && turnCount > 0 && turnCount < 6) {
+            issues.push({
+              id: 'long-response-too-few-turns',
+              severity: 'warning',
+              category: 'structure',
+              title: `긴 응답 문항인데 대화 턴이 다소 적음 (${turnCount}턴 / 권장 7~10턴)`,
+              detail: '수능·시도교육청 긴 응답 기출은 보통 7~10턴의 충분한 맥락 전개로 구성됩니다.',
+              autoFixHint: '긴 응답 유형 규격에 맞게 두 화자가 7~10턴 대화를 주고받도록 맥락을 보강해 주세요.',
+            });
+          }
+        }
+
+        // (5) 목적 / 할일 한국어 보기 어미 병렬성 검사
+        if (koCount === 5 && sk === '목적') {
+          const aimEndingCount = opts.filter((o) => /(?:려고|위해|위하여)\.?$/.test(o)).length;
+          if (aimEndingCount >= 3 && aimEndingCount < 5) {
+            issues.push({
+              id: 'mcq-purpose-parallelism',
+              severity: 'warning',
+              category: 'structure',
+              title: '목적 문항 한국어 선지 어미("~하려고") 병렬성 불일치',
+              detail: `5개 선지 중 ${aimEndingCount}개만 "~하려고" 형태로 끝납니다. 모든 선지 어미를 통일하면 기출 완성도가 높아집니다.`,
+              autoFixHint: '목적 문항의 5개 한국어 선택지 어미를 모두 "~하려고" 형태로 통일해 주세요.',
+            });
+          }
+        } else if (koCount === 5 && sk === '할일') {
+          const todoEndingCount = opts.filter((o) => /하기\.?$/.test(o)).length;
+          if (todoEndingCount >= 3 && todoEndingCount < 5) {
+            issues.push({
+              id: 'mcq-todo-parallelism',
+              severity: 'warning',
+              category: 'structure',
+              title: '할 일 문항 한국어 선지 어미("~하기") 병렬성 불일치',
+              detail: `5개 선지 중 ${todoEndingCount}개만 "~하기" 명사형으로 끝납니다.`,
+              autoFixHint: '할 일 문항의 5개 한국어 선택지 어미를 모두 "~하기" 명사형으로 통일해 주세요.',
+            });
+          }
+        }
+      }
     }
 
     if (
@@ -780,6 +993,19 @@ export function validateListeningItem(
   const status: 'pass' | 'warning' | 'error' =
     errorCount > 0 ? 'error' : warningCount > 0 ? 'warning' : 'pass';
 
+  // 학년별 실기출 적합도 점수 산출 (0~100)
+  let fitScore = 100 - errorCount * 22 - warningCount * 8;
+  if (
+    wordCount > 0 &&
+    Math.abs(wordCount - gradeProfile.wordCountMean) >
+      Math.max(35, gradeProfile.wordCountMean * 0.45)
+  ) {
+    fitScore -= 4;
+  }
+  fitScore = Math.max(0, Math.min(100, fitScore));
+
+  const benchmarkSummary = `${gradeProfile.key} 실기출(${gradeProfile.sampleCount}문항) 평균 ${gradeProfile.wordCountMean}단어 · 문장 평균 ${gradeProfile.avgSentenceMean}단어(상한 ${gradeProfile.maxSentenceP95}단어)`;
+
   return {
     status,
     errorCount,
@@ -792,6 +1018,12 @@ export function validateListeningItem(
       avgSentenceWords,
       maxSentenceWords,
       speakerCount: speakers.filter((s) => s !== 'D').length,
+      turnCount,
+    },
+    corpusFit: {
+      gradeKey: gradeProfile.key,
+      score: fitScore,
+      benchmarkSummary,
     },
   };
 }
@@ -808,11 +1040,13 @@ export function buildAutoFixPromptFromReport(
     .map((i) => i.autoFixHint || `${i.title}: ${i.detail}`)
     .filter(Boolean);
 
+  const corpusNote = `[${report.corpusFit.gradeKey} 실기출 기준: ${report.corpusFit.benchmarkSummary} / 현재 기출 적합도 ${report.corpusFit.score}점]`;
+
   if (hints.length === 0) {
-    return `현재 문항의 대본을 원어민이 일상에서 실제 말하듯 더욱 자연스러운 구어체로 다듬고(${vocabLevelLabel}, 난이도 ${difficulty}), 학생이 대본 없이 음성만 듣고 풀기에 논리적 모순이나 부자연스러운 어휘가 없는지 정밀 검수하여 완성도를 높여 주세요.`;
+    return `${corpusNote}\n현재 문항의 대본을 원어민이 일상에서 실제 말하듯 더욱 자연스러운 구어체로 다듬고(${vocabLevelLabel}, 난이도 ${difficulty}), 학생이 대본 없이 음성만 듣고 풀기에 논리적 모순이나 부자연스러운 어휘가 없는지 정밀 검수하여 완성도를 높여 주세요.`;
   }
 
-  return `다음 자동 검수에서 발견된 문제점들을 모두 정확히 교정하고, 전체 대본·발문·보기/모범답안·해설·우리말 해석의 일관성을 맞춰 주세요:\n${hints
+  return `${corpusNote}\n다음 자동 검수에서 발견된 문제점들을 모두 정확히 교정하고, 전체 대본·발문·보기/모범답안·해설·우리말 해석의 일관성을 맞춰 주세요:\n${hints
     .map((h, idx) => `${idx + 1}. ${h}`)
     .join('\n')}`;
 }

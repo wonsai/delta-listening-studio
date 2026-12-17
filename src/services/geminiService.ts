@@ -23,6 +23,7 @@ import {
   getGradeBenchmarkGuidance,
   selectReferenceExamples,
 } from '../data/pastItemsDb';
+import { getGradeCorpusProfile } from '../data/corpusBenchmarks';
 import { DEFAULT_OPERATION_GUIDE } from '../data/sampleItems';
 import {
   ItemValidationReport,
@@ -931,23 +932,11 @@ export async function generateListeningItems(
 
   const difficultyGuide = buildDifficultyListeningGuide(
     params.difficulty,
-    params.vocabLevelId
+    params.vocabLevelId,
+    params.schoolLevel,
+    params.grade
   );
 
-  const selectedRefs = selectReferenceExamples(
-    slotPlan.map((s) => ({
-      mode: params.mode,
-      schoolLevel: params.schoolLevel,
-      grade: params.grade,
-      format: s.format,
-      skill: s.skill,
-      textType: s.textType,
-      difficulty: params.difficulty,
-      vocabLevelId: params.vocabLevelId,
-    })),
-    4
-  );
-  const referenceBlock = formatReferenceExamplesForPrompt(selectedRefs);
   const gradeBenchmarkBlock = getGradeBenchmarkGuidance(
     params.schoolLevel,
     params.grade
@@ -1091,6 +1080,21 @@ export async function generateListeningItems(
       })
       .join('\n');
     const chunkBlueprintLines = buildBlueprintLines(chunkSlots);
+    // 청크별 1:1 정밀 Few-shot RAG: 현재 청크의 문항(학년·형식·평가기능·담화유형)에 직접 매칭되는 실기출 선별
+    const chunkRefs = selectReferenceExamples(
+      chunkSlots.map((s) => ({
+        mode: params.mode,
+        schoolLevel: params.schoolLevel,
+        grade: params.grade,
+        format: s.format,
+        skill: s.skill,
+        textType: s.textType,
+        difficulty: params.difficulty,
+        vocabLevelId: params.vocabLevelId,
+      })),
+      Math.min(3, Math.max(2, chunkSlots.length))
+    );
+    const chunkReferenceBlock = formatReferenceExamplesForPrompt(chunkRefs);
     const topicDirective = params.selectedTopics.length
       ? params.selectedTopics.join(', ')
       : `${autoTopicBuckets[chunkIdx % autoTopicBuckets.length]} 중심으로 문항 간 소재가 겹치지 않게 다양하게 배정`;
@@ -1135,7 +1139,7 @@ ${params.requiredWords.trim() ? `- 반드시 대본에 자연스럽게 포함할
 ${params.selectedExpressions.length ? `- 반영할 [별표 2] 의사소통 기능: ${params.selectedExpressions.join(', ')}` : ''}
 ${params.selectedStructures.length ? `- 반영할 [별표 4] 언어 형식(구문): ${params.selectedStructures.join(', ')}` : ''}
 ${params.extraInstructions.trim() ? `- 교사 추가 요청사항: ${params.extraInstructions}` : ''}
-${referenceBlock}
+${chunkReferenceBlock}
 반드시 JSON 스키마의 items 배열 안에 정확히 ${chunkSlots.length}개의 문항 객체를 순서대로 담아 반환하세요.`;
   };
 
@@ -1225,23 +1229,41 @@ ${referenceBlock}
 
 function buildDifficultyListeningGuide(
   difficulty: DifficultyLevel,
-  vocabLevelId: VocabLevelId
+  vocabLevelId: VocabLevelId,
+  schoolLevel?: '고' | '중',
+  grade?: string
 ): string {
-  const isMid = vocabLevelId === 'mid_basic';
+  const resolvedLevel: '고' | '중' =
+    schoolLevel || (vocabLevelId === 'mid_basic' ? '중' : '고');
+  const resolvedGrade =
+    grade ||
+    (vocabLevelId === 'high3_advanced'
+      ? '3학년'
+      : vocabLevelId === 'high2_general'
+      ? '2학년'
+      : resolvedLevel === '중'
+      ? '2학년'
+      : '1학년');
+  const prof = getGradeCorpusProfile(resolvedLevel, resolvedGrade);
+  const isMid = resolvedLevel === '중';
+
   if (difficulty === '하') {
-    return isMid
-      ? '초빈출 일상 구어(CEFR A2)만 사용. 한 문장 평균 8~11단어(최대 15단어), 단순 시제·명확한 정보 제시, 방해 정보 최소화.'
-      : '학생이 1회 청취로 부담 없이 이해할 수 있는 일상 구어(CEFR A2+~B1 초입). 한 문장 평균 9~13단어(최대 17단어), 명확한 단서와 평이한 구문 위주.';
+    const maxCap = Math.max(10, prof.maxSentenceMedian + 2);
+    return `${prof.key} 실기출(${prof.sampleCount}문항) 기초 기준: 한 문장 평균 ${Math.max(
+      4,
+      Math.round(prof.avgSentenceMean)
+    )}~${Math.round(prof.avgSentenceMean + 2)}단어(최대 ${maxCap}단어), 대화 시 ${
+      prof.dialogueTurnsMin
+    }~${prof.dialogueTurnsMedian}턴의 짧은 구어체(축약형 필수)와 명확한 단서 위주로 구성하세요.`;
   }
   if (difficulty === '상') {
-    return isMid
-      ? '중학 기본 어휘 범위(CEFR A2+~B1 초입)를 유지하되, 조건 변경·화자 의도 추론·패러프레이징으로 사고력 난이도를 높이세요. 생소한 전문 용어로 어렵게 만들지 마세요.'
-      : '고등·수능 수준 구어체(CEFR B1+~B2). 한 문장 평균 13~18단어, 대화 맥락 추론·정보 전환(패러프레이징)·매력적인 오답으로 변별력을 확보하되, 부자연스러운 학술 직역어는 피하세요.';
+    const maxCap = prof.maxSentenceP95 + (isMid ? 2 : 4);
+    return `${prof.key} 실기출(${prof.sampleCount}문항) 심화 기준: 어휘 수준은 ${
+      isMid ? '중학 교육과정 범위' : `${prof.key} 교육과정 범위`
+    }를 유지하되, 한 문장 최대 ${maxCap}단어 이내에서 조건 소거·화자 의도 추론·패러프레이징으로 변별력을 높이세요. 생소한 문어체·학술어로 어렵게 만들지 마세요.`;
   }
   // 기본 '중'
-  return isMid
-    ? '중학교 교과서·실생활 구어체(CEFR A2). 한 문장 평균 9~13단어(최대 18단어), 일상적 표현만 사용하고 문어체·전문어는 배제.'
-    : '표준 학교 정기고사 듣기 난이도(CEFR B1). 귀로 1회 듣고 즉각 이해할 수 있는 자연스러운 일상 구어 어휘만 사용하고, 한 문장 평균 11~15단어(최대 22단어)를 유지하세요. 저빈도 문어·전문어는 절대 사용하지 마세요.';
+  return `${prof.key} 실기출(${prof.sampleCount}문항) 표준 기준: 한 문장 평균 ${prof.avgSentenceMean}~${prof.avgSentenceP90}단어(최대 ${prof.maxSentenceP90}단어), 대화 시 ${prof.dialogueTurnsMin}~${prof.dialogueTurnsMax}턴 및 자연스러운 구어 축약형(실기출 ${prof.dialogueContractionPct}% 사용)을 반영하세요. 저빈도 문어·전문어는 절대 사용하지 마세요.`;
 }
 
 export async function refineSingleItem(
@@ -1272,11 +1294,33 @@ export async function refineSingleItem(
       : 'ko';
   const difficultyGuide = buildDifficultyListeningGuide(
     currentItem.difficulty,
-    currentItem.vocabLevelId
+    currentItem.vocabLevelId,
+    params.schoolLevel,
+    params.grade
+  );
+  const refineRefs = selectReferenceExamples(
+    [
+      {
+        mode: currentItem.mode,
+        schoolLevel: params.schoolLevel,
+        grade: params.grade,
+        format: currentItem.questionFormat,
+        skill: currentItem.skill,
+        textType: (currentItem.materialType || '대화문').split('_')[0],
+        difficulty: currentItem.difficulty,
+        vocabLevelId: currentItem.vocabLevelId,
+      },
+    ],
+    2
+  );
+  const refineRefBlock = formatReferenceExamplesForPrompt(refineRefs);
+  const gradeBenchBlock = getGradeBenchmarkGuidance(
+    params.schoolLevel,
+    params.grade
   );
 
   const systemInstruction = `당신은 중등 영어듣기 출제 전문 AI 보조교사이자 원어민 구어체 감수자입니다.
-교사가 현재 편집 중인 문항 데이터(JSON)를 바탕으로 교사의 수정 요청사항을 정확히 반영하여 개선된 단일 문항 JSON을 반환하세요.
+교사가 현재 편집 중인 문항 데이터(JSON)를 바탕으로 교사의 수정 요청사항을 정확히 반영하여 개선된 단일 문항 JSON을 반환하세요.${gradeBenchBlock}
 [필수 준수 원칙]
 1. 원어민 자연 구어체: 한국어 직역(예: meteorological center, ecological transition 등)과 일상 대화에 어색한 문어체/전문어(utilize, commence, relocate, rectify 등)를 피하고 원어민이 실제 말하는 쉬운 구어 표현으로 작성하세요.
    - 현재 난이도 기준(${currentItem.difficulty} / ${currentItem.vocabLevelLabel}): ${difficultyGuide}
@@ -1317,7 +1361,7 @@ ${JSON.stringify(
   null,
   2
 )}
-
+${refineRefBlock}
 [교사 수정/재출제 요청사항]
 ${instruction || '동일한 성취기준과 형식을 유지하되 새로운 상황과 대본으로 재출제해 주세요.'}`;
 
@@ -1356,7 +1400,11 @@ export async function auditAndFixListeningItem(
   onStatus?: (msg: string) => void
 ): Promise<ListeningItem> {
   const report =
-    existingReport || validateListeningItem(currentItem, params.targetWordCount);
+    existingReport ||
+    validateListeningItem(currentItem, params.targetWordCount, {
+      schoolLevel: params.schoolLevel,
+      grade: params.grade,
+    });
   const autoFixBrief = buildAutoFixPromptFromReport(
     report,
     currentItem.difficulty,

@@ -97,6 +97,71 @@ export function buildIbDistributionCounts(
   return res;
 }
 
+export function buildGradeBalancedStdCounts(
+  schoolLevel: '고' | '중',
+  grade: string,
+  total: number
+): Record<string, number> {
+  const gMatch = (grade || '').match(/([123])/);
+  const gNum = gMatch ? Number(gMatch[1]) : 2;
+
+  // 2020~2026 시도교육청 중1~고3(1,237문항) + 수능(45문항) 실증 출제 빈도 기반 학년별 균형 배분
+  let order: string[];
+  if (schoolLevel === '중' && gNum <= 2) {
+    // 중1·중2 실제 기출: 할일·목적·언급안됨·이유·짧은응답·내용일치·요지·숫자 중심 (고난도 복합/도표 자동 배제)
+    order = [
+      '목적',
+      '할일',
+      '언급안됨',
+      '이유',
+      '짧은응답',
+      '내용일치',
+      '요지',
+      '숫자',
+      '긴응답',
+    ];
+  } else if (schoolLevel === '중') {
+    // 중3 실제 기출: 도표·금액·긴응답·상황까지 수능 입문형 전 영역 반영 (16~17번 복합 제외)
+    order = [
+      '목적',
+      '할일',
+      '언급안됨',
+      '숫자',
+      '도표',
+      '긴응답',
+      '상황',
+      '이유',
+      '내용일치',
+      '짧은응답',
+    ];
+  } else if (gNum === 1) {
+    // 고1 실제 기출: 의견·이유·목적·할일·금액·도표·짧은/긴응답·상황 중심
+    order = [
+      '목적',
+      '의견',
+      '이유',
+      '숫자',
+      '도표',
+      '짧은응답',
+      '긴응답',
+      '상황',
+      '할일',
+      '언급안됨',
+      '내용일치',
+    ];
+  } else {
+    // 고2·고3 실제 기출·수능: 1~17번 전 영역 + 복합(주제+언급안됨) 포함
+    return buildCsatDistributionCounts('csat_balanced', total);
+  }
+
+  const res: Record<string, number> = {};
+  for (let i = 0; i < total; i++) {
+    const key = order[i % order.length];
+    res[key] = (res[key] || 0) + 1;
+  }
+  return res;
+}
+
 export function buildCsatDistributionCounts(
   preset: CsatDistributionPresetId,
   total: number
@@ -278,8 +343,12 @@ export function buildItemSlotPlan(params: GenerationParams): ItemSlotSpec[] {
         (_, i) => sortedSelected[i % sortedSelected.length]
       );
     } else {
-      // 수능 전 유형 자동 배정: 4대 영역(대의 파악 · 세부 정보 · 간접 말하기 · 복합 이해)을 균형 있게 배정
-      const balancedCounts = buildCsatDistributionCounts('csat_balanced', count);
+      // 학년별 기출 실증 분포 기반 자동 균형 배정 (중1·2 / 중3 / 고1 / 고2·3 차별화)
+      const balancedCounts = buildGradeBalancedStdCounts(
+        params.schoolLevel,
+        params.grade,
+        count
+      );
       const expanded: string[] = [];
       for (const sk of STD_SKILLS) {
         const n = Number(balancedCounts[sk.value] || 0);

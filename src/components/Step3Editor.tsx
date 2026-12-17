@@ -94,14 +94,17 @@ export const Step3Editor: React.FC<Step3Props> = ({
   const [showMetadata, setShowMetadata] = useState(false);
   const [showStudentPreview, setShowStudentPreview] = useState(false);
 
-  // 모든 문항에 대한 실시간 자동 타당도·구어체 검수 리포트
+  // 모든 문항에 대한 실시간 자동 타당도·구어체·기출 적합도 검수 리포트
   const reportsById = useMemo(() => {
     const map: Record<string, ItemValidationReport> = {};
     for (const it of items) {
-      map[it.id] = validateListeningItem(it, params.targetWordCount);
+      map[it.id] = validateListeningItem(it, params.targetWordCount, {
+        schoolLevel: params.schoolLevel,
+        grade: params.grade,
+      });
     }
     return map;
-  }, [items, params.targetWordCount]);
+  }, [items, params.targetWordCount, params.schoolLevel, params.grade]);
 
   const summaryCounts = useMemo(() => {
     let pass = 0;
@@ -148,7 +151,11 @@ export const Step3Editor: React.FC<Step3Props> = ({
   }
 
   const currentReport =
-    reportsById[item.id] || validateListeningItem(item, params.targetWordCount);
+    reportsById[item.id] ||
+    validateListeningItem(item, params.targetWordCount, {
+      schoolLevel: params.schoolLevel,
+      grade: params.grade,
+    });
   const wordCount = countTranscriptWords(item.transcript);
   const estSec = estimateDurationSec(item.transcript, 1.0);
   const speakers = detectSpeakers(item.transcript);
@@ -537,17 +544,31 @@ export const Step3Editor: React.FC<Step3Props> = ({
                   <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
                 )}
                 <div>
-                  <div className="text-xs font-extrabold text-slate-900">
-                    {item.itemNo}번 문항 자동 타당도·구어체 검수 결과:{' '}
-                    {currentReport.status === 'pass'
-                      ? '통과 (읽기 문형 오류 및 부자연스러운 직역 어휘 미감지)'
-                      : `오류 ${currentReport.errorCount}건 · 주의 ${currentReport.warningCount}건 감지`}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-extrabold text-slate-900">
+                      {item.itemNo}번 문항 자동 타당도·구어체 검수 결과:{' '}
+                      {currentReport.status === 'pass'
+                        ? '통과 (읽기 문형 오류 및 부자연스러운 직역 어휘 미감지)'
+                        : `오류 ${currentReport.errorCount}건 · 주의 ${currentReport.warningCount}건 감지`}
+                    </span>
+                    <span
+                      title={currentReport.corpusFit.benchmarkSummary}
+                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                        currentReport.corpusFit.score >= 85
+                          ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                          : currentReport.corpusFit.score >= 65
+                          ? 'bg-amber-100 text-amber-800 border-amber-300'
+                          : 'bg-rose-100 text-rose-800 border-rose-300'
+                      }`}
+                    >
+                      {currentReport.corpusFit.gradeKey} 기출 적합도 {currentReport.corpusFit.score}점
+                    </span>
                   </div>
                   <div className="text-[11px] text-slate-600 mt-0.5">
                     총 {currentReport.metrics.wordCount}단어 ({formatDuration(estSec)}) · 평균 문장{' '}
                     {currentReport.metrics.avgSentenceWords}단어 (최장{' '}
                     {currentReport.metrics.maxSentenceWords}단어) · 감지 화자{' '}
-                    {speakers.length ? speakers.join(', ') : '없음'}
+                    {speakers.length ? speakers.join(', ') : '없음'} · {currentReport.corpusFit.benchmarkSummary}
                   </div>
                 </div>
               </div>
