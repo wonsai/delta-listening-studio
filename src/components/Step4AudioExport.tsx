@@ -99,7 +99,7 @@ export const Step4AudioExport: React.FC<Step4Props> = ({
   const [examPeriod, setExamPeriod] = useState('1');
   const [subjectCode, setSubjectCode] = useState('01');
   const [schoolNameInput, setSchoolNameInput] = useState(
-    () => params.schoolName.trim() || '대구서부고등학교'
+    () => params.schoolName.trim() || '○○고등학교'
   );
   const [pageCountOverride, setPageCountOverride] = useState('');
   const [numberingMode, setNumberingMode] =
@@ -119,7 +119,7 @@ export const Step4AudioExport: React.FC<Step4Props> = ({
     examDate,
     examPeriod,
     subjectCode,
-    schoolName: schoolNameInput.trim() || params.schoolName.trim() || '대구서부고등학교',
+    schoolName: schoolNameInput.trim() || params.schoolName.trim() || '○○고등학교',
     pageCountOverride,
     numberingMode,
   };
@@ -392,10 +392,10 @@ export const Step4AudioExport: React.FC<Step4Props> = ({
                     : 'bg-slate-100 text-slate-700'
                 }`}
               >
-                {params.mode === 'ib' ? '대구형 (IB·사고력)' : '기존 100% 객관식'}
+                {params.mode === 'ib' ? 'IB형 (서답·사고력)' : '기존 100% 객관식'}
               </span>
               <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
-                {params.assessmentTitle || '대구형 영어듣기 평가 출제 문항'}
+                {params.assessmentTitle || '영어듣기 평가 출제 문항'}
               </h2>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -607,7 +607,7 @@ export const Step4AudioExport: React.FC<Step4Props> = ({
                   type="text"
                   value={schoolNameInput}
                   onChange={(e) => setSchoolNameInput(e.target.value)}
-                  placeholder="대구서부고등학교"
+                  placeholder="예: ○○고등학교"
                   className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
                 />
               </div>
@@ -682,7 +682,7 @@ export const Step4AudioExport: React.FC<Step4Props> = ({
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1 text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                  현장지원단 자료집 서식
+                  교사용 문항 명세 서식
                 </span>
                 <FileText className="w-5 h-5 text-emerald-700" />
               </div>
@@ -690,7 +690,7 @@ export const Step4AudioExport: React.FC<Step4Props> = ({
                 교사용 문항 명세 · 채점기준서 (.hwpx)
               </h4>
               <p className="text-xs text-slate-600 leading-relaxed">
-                자료집 예시 서식(가. 운영 방안 + 나. 문항 명세표 + 성취기준·수행지시어·어휘 수 + 듣기 대본 + 4열 세부 채점기준표) 전체 수록
+                표준 문항 명세 서식(가. 운영 방안 + 나. 문항 명세표 + 성취기준·수행지시어·어휘 수 + 듣기 대본 + 4열 세부 채점기준표) 전체 수록
               </p>
             </div>
             <button
@@ -1098,7 +1098,11 @@ export const Step4AudioExport: React.FC<Step4Props> = ({
                               : 'bg-blue-100 text-blue-800'
                           }`}
                         >
-                          {item.isConstructedResponse ? '서답형' : '5지선다 선택형'}
+                          {item.isConstructedResponse
+                            ? '서답형'
+                            : item.questionFormat === 'ib_mcq_3'
+                            ? 'IB 3지선다 선택형'
+                            : '5지선다 선택형'}
                         </span>
                         <span className="text-xs font-bold text-slate-800">
                           [{item.directive}] {item.skill}

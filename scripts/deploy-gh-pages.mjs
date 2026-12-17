@@ -44,7 +44,7 @@ if (!repoCheck.ok) {
     fullRepo,
     '--public',
     '--description',
-    'DELTA 출제 스튜디오 · 대구형 영어듣기 평가 출제 도움 플랫폼',
+    'DELTA 출제 스튜디오 · 영어듣기 평가 출제 도움 플랫폼',
   ]);
 }
 

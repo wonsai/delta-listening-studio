@@ -1,6 +1,5 @@
 import React from 'react';
 import { ArrowRight, BookMarked, FileText, Headphones } from 'lucide-react';
-import { DAEGU_EDU_LOGO } from '../assets/daeguEduLogo';
 
 interface LandingIntroProps {
   onEnter: () => void;
@@ -13,14 +12,8 @@ export const LandingIntro: React.FC<LandingIntroProps> = ({ onEnter }) => {
 
       <main className="flex-1 flex items-center justify-center px-4 sm:px-6 py-10 sm:py-16">
         <div className="max-w-4xl w-full bg-white rounded-3xl border border-slate-200/90 shadow-lg p-8 sm:p-12 text-center">
-          <img
-            src={DAEGU_EDU_LOGO}
-            alt="대구광역시교육청 로고"
-            className="w-20 h-20 sm:w-24 sm:h-24 mx-auto object-contain drop-shadow-xs"
-          />
-
-          <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-extrabold bg-[#EAF2FB] text-[#09396A] mt-5">
-            대구광역시교육청 · 교사용 출제 지원 플랫폼
+          <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-extrabold bg-[#EAF2FB] text-[#09396A]">
+            교사용 영어듣기 출제 지원 플랫폼
           </div>
 
           <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#09396A] mt-4">
@@ -28,7 +21,7 @@ export const LandingIntro: React.FC<LandingIntroProps> = ({ onEnter }) => {
           </h1>
 
           <p className="text-sm sm:text-base text-slate-600 mt-2.5 max-w-xl mx-auto leading-relaxed font-medium">
-            대구형 영어듣기 평가 출제 도움(영어 음원 제작, 문항 편집 등)
+            영어듣기 평가 출제 도움(영어 음원 제작, 문항 편집 등)
           </p>
 
           <div className="mt-8">
@@ -63,7 +56,7 @@ export const LandingIntro: React.FC<LandingIntroProps> = ({ onEnter }) => {
                 문항 설계 · 인라인 편집
               </h2>
               <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                대구형(IB 서답·선택형) 채점 기준표 및 5지선다 객관식 문항 편집 지원
+                IB 서답·선택형 채점 기준표 및 5지선다 객관식 문항 편집 지원
               </p>
             </div>
 
@@ -85,14 +78,9 @@ export const LandingIntro: React.FC<LandingIntroProps> = ({ onEnter }) => {
       <footer className="border-t border-slate-200 bg-white py-4 px-4 sm:px-6 text-center text-xs text-slate-500">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-2">
-            <img
-              src={DAEGU_EDU_LOGO}
-              alt="대구광역시교육청"
-              className="w-5 h-5 object-contain"
-            />
             <span>
               <strong className="text-[#09396A]">
-                대구광역시교육청 · DELTA 대구형 영어듣기 출제 스튜디오
+                DELTA 영어듣기 출제 스튜디오
               </strong>{' '}
               · 2022 개정 교육과정 성취기준
             </span>

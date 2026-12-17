@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
 import {
   GenerationParams,
@@ -13,7 +13,7 @@ import {
   getDefaultEnglishOptionSkills,
   getListeningPrimaryStandardsForSubject,
 } from './data/taxonomy';
-import { DEFAULT_OPERATION_GUIDE, SAMPLE_ITEMS } from './data/sampleItems';
+import { DEFAULT_OPERATION_GUIDE } from './data/sampleItems';
 import {
   auditAndFixListeningItem,
   generateListeningItems,
@@ -23,26 +23,12 @@ import {
 } from './services/geminiService';
 import { validateListeningItem } from './services/itemValidator';
 import { sanitizeFilename, triggerBlobDownload } from './services/hwpxService';
-import { DAEGU_EDU_LOGO } from './assets/daeguEduLogo';
 import { Header } from './components/Header';
 import { LandingIntro } from './components/LandingIntro';
 import { Step1TypeGrade } from './components/Step1TypeGrade';
 import { Step2Parameters } from './components/Step2Parameters';
 import { Step3Editor } from './components/Step3Editor';
 import { Step4AudioExport } from './components/Step4AudioExport';
-
-function cloneSampleItems(): ListeningItem[] {
-  return SAMPLE_ITEMS.map((it, idx) => ({
-    ...it,
-    id: `sample-${Date.now()}-${idx + 1}`,
-    itemNo: idx + 1,
-    operationGuide: { ...it.operationGuide },
-    expressions: [...it.expressions],
-    structures: [...it.structures],
-    options: [...it.options],
-    rubricRows: it.rubricRows.map((r) => ({ ...r })),
-  }));
-}
 
 function renumberItems(list: ListeningItem[]): ListeningItem[] {
   return list.map((it, idx) => ({
@@ -66,15 +52,30 @@ const INITIAL_PARAMS: GenerationParams = {
   grade: '1학년',
   subject: '공통영어1',
   evalPurpose: '정기시험 혹은 수행평가(서술형/서답형)',
-  assessmentTitle: '2026학년도 1학기 대구형 영어듣기 평가 출제 원안',
+  assessmentTitle: '2026학년도 1학기 영어듣기 평가 출제 원안',
   schoolName: '',
   itemCount: 4,
   questionFormatMode: 'auto',
-  questionFormats: ['gap_poster', 'short_kr', 'mcq_5'],
+  questionFormats: [
+    'ib_mcq_3',
+    'gap_poster',
+    'ib_multi_true',
+    'short_en',
+    'ib_speaker_match',
+    'ib_match_info',
+  ],
   questionFormatCounts: {
+    ib_mcq_3: 1,
     gap_poster: 1,
-    short_kr: 1,
-    mcq_5: 2,
+    ib_multi_true: 1,
+    ib_speaker_match: 1,
+  },
+  stdTypeMode: 'auto',
+  stdTypeCounts: {
+    목적: 1,
+    의견: 1,
+    숫자: 1,
+    긴응답: 1,
   },
   mcqOptionLanguage: 'auto',
   mcqEnglishSkills: getDefaultEnglishOptionSkills(),
@@ -118,7 +119,24 @@ export const App: React.FC = () => {
 
   const [generating, setGenerating] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<string>('');
+  const [generateElapsedSec, setGenerateElapsedSec] = useState<number>(0);
+  const [generateError, setGenerateError] = useState<string | null>(null);
+  const [apiKeyModalSignal, setApiKeyModalSignal] = useState<number>(0);
+  const generateAbortRef = useRef<AbortController | null>(null);
   const [refiningId, setRefiningId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!generating) {
+      setGenerateElapsedSec(0);
+      return;
+    }
+    const startedAt = Date.now();
+    setGenerateElapsedSec(0);
+    const id = window.setInterval(() => {
+      setGenerateElapsedSec(Math.floor((Date.now() - startedAt) / 1000));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [generating]);
   const [auditingAll, setAuditingAll] = useState<boolean>(false);
   const [auditProgressText, setAuditProgressText] = useState<string>('');
   const [toast, setToast] = useState<{
@@ -163,6 +181,7 @@ export const App: React.FC = () => {
     saveApiKey(key);
     setApiKey(key);
     if (key.trim()) {
+      setGenerateError(null);
       setTtsConfig((prev) => ({ ...prev, engine: 'gemini' }));
       showNotice('success', 'Gemini API 키가 브라우저에 안전하게 저장되었습니다.');
     } else {
@@ -172,6 +191,7 @@ export const App: React.FC = () => {
   };
 
   const handleChangeParams = (patch: Partial<GenerationParams>) => {
+    setGenerateError(null);
     setParams((prev) => ({ ...prev, ...patch }));
   };
 
@@ -179,24 +199,43 @@ export const App: React.FC = () => {
     setTtsConfig((prev) => ({ ...prev, ...patch }));
   };
 
+  const handleCancelGenerate = () => {
+    if (generateAbortRef.current) {
+      generateAbortRef.current.abort();
+      generateAbortRef.current = null;
+    }
+  };
+
   const handleGenerate = async () => {
     if (!apiKey.trim()) {
-      showNotice(
-        'error',
-        'AI 자동 출제를 위해 우측 상단 [API 키 설정] 버튼에서 Gemini API 키를 먼저 입력해 주세요. (API 키 없이도 [직접 문항 출제 및 편집하기]로 바로 작성·출력할 수 있습니다)',
-        7000
-      );
+      const msg =
+        'AI 자동 출제를 위해 Gemini API 키를 먼저 입력해 주세요. (API 키 없이도 [직접 문항 출제 및 편집하기]로 바로 작성·출력할 수 있습니다)';
+      setGenerateError(msg);
+      showNotice('error', msg, 7000);
+      setApiKeyModalSignal((s) => s + 1);
       return;
     }
 
+    if (generateAbortRef.current) {
+      generateAbortRef.current.abort();
+    }
+    const abortController = new AbortController();
+    generateAbortRef.current = abortController;
+
     setGenerating(true);
-    setStatusMessage('대구형 교육과정 성취기준 및 어휘 수준 분석 중...');
+    setGenerateError(null);
+    setStatusMessage('2022 개정 교육과정 성취기준 및 어휘 수준 분석 중...');
     setToast(null);
 
     try {
-      const generated = await generateListeningItems(apiKey, params, (msg) => {
-        setStatusMessage(msg);
-      });
+      const generated = await generateListeningItems(
+        apiKey,
+        params,
+        (msg) => {
+          setStatusMessage(msg);
+        },
+        abortController.signal
+      );
       revokeItemAudioUrls(items);
       const numbered = renumberItems(generated);
       setItems(numbered);
@@ -222,12 +261,14 @@ export const App: React.FC = () => {
         );
       }
     } catch (err) {
-      showNotice(
-        'error',
-        err instanceof Error ? err.message : 'AI 문항 생성 중 오류가 발생했습니다.',
-        8000
-      );
+      const errMsg =
+        err instanceof Error ? err.message : 'AI 문항 생성 중 오류가 발생했습니다.';
+      setGenerateError(errMsg);
+      showNotice('error', errMsg, 10000);
     } finally {
+      if (generateAbortRef.current === abortController) {
+        generateAbortRef.current = null;
+      }
       setGenerating(false);
       setStatusMessage('');
     }
@@ -275,12 +316,12 @@ export const App: React.FC = () => {
         const firstCountFmt = QUESTION_FORMATS.find(
           (f) => Number(params.questionFormatCounts?.[f.id] || 0) > 0
         );
-        questionFormat = firstCountFmt?.id || params.questionFormats[0] || 'short_kr';
+        questionFormat = firstCountFmt?.id || params.questionFormats[0] || 'ib_mcq_3';
       } else {
-        questionFormat = params.questionFormats[0] || 'short_kr';
+        questionFormat = params.questionFormats[0] || 'ib_mcq_3';
       }
     }
-    const isConstructed = questionFormat !== 'mcq_5';
+    const isConstructed = questionFormat !== 'mcq_5' && questionFormat !== 'ib_mcq_3';
 
     const selectedStdText =
       params.selectedStandards[0] ||
@@ -289,7 +330,15 @@ export const App: React.FC = () => {
       '[10공영1-01-01] 말이나 글에 포함된 세부 정보를 파악한다.';
     const matchedStd = allStandards.find((s) => s.text === selectedStdText);
 
+    const firstStdCountSkill =
+      params.mode === 'std' && params.stdTypeMode === 'counts' && params.stdTypeCounts
+        ? Object.keys(params.stdTypeCounts).find(
+            (k) => Number(params.stdTypeCounts[k] || 0) > 0
+          )
+        : undefined;
+
     const skill =
+      firstStdCountSkill ||
       params.selectedSkills[0] ||
       (params.mode === 'ib'
         ? matchedStd?.recommendedSkillIb || '세부 정보 파악'
@@ -328,7 +377,7 @@ export const App: React.FC = () => {
       questionPrompt: '',
       stimulusTitle: '',
       stimulusBody: '',
-      options: ['', '', '', '', ''],
+      options: questionFormat === 'ib_mcq_3' ? ['', '', ''] : ['', '', '', '', ''],
       isConstructedResponse: isConstructed,
       correctChoice: 1,
       modelAnswer: '',
@@ -557,18 +606,6 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleLoadSamples = () => {
-    revokeItemAudioUrls(items);
-    setParams(INITIAL_PARAMS);
-    setItems(cloneSampleItems());
-    setActiveIndex(0);
-    setCurrentStep(3);
-    showNotice(
-      'info',
-      '2026 대구 중등 영어듣기 현장지원단 자료집의 표준 예시 4문항을 불러왔습니다.'
-    );
-  };
-
   const handleExportJson = () => {
     if (items.length === 0) {
       showNotice('info', '저장할 문항이 없습니다. 먼저 문항을 출제하거나 작성해 주세요.');
@@ -632,20 +669,20 @@ export const App: React.FC = () => {
         itemCount={items.length}
         apiKey={apiKey}
         onSaveApiKey={handleSaveApiKey}
-        onLoadSamples={handleLoadSamples}
+        openApiKeyModalSignal={apiKeyModalSignal}
         onExportJson={handleExportJson}
         onImportJson={handleImportJson}
       />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
-        {toast && (
+      {toast && (
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-[min(92vw,44rem)] print:hidden">
           <div
-            className={`rounded-xl border px-4 py-3 flex items-start justify-between gap-3 text-sm shadow-sm ${
+            className={`rounded-xl border px-4 py-3 flex items-start justify-between gap-3 text-sm shadow-xl ${
               toast.type === 'error'
-                ? 'bg-red-50 border-red-200 text-red-800'
+                ? 'bg-red-50 border-red-300 text-red-800'
                 : toast.type === 'success'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                : 'bg-blue-50 border-blue-200 text-[#09396A]'
+                ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                : 'bg-blue-50 border-blue-300 text-[#09396A]'
             }`}
           >
             <div className="flex items-start gap-2.5">
@@ -666,8 +703,10 @@ export const App: React.FC = () => {
               <X className="w-4 h-4" />
             </button>
           </div>
-        )}
+        </div>
+      )}
 
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
         {currentStep === 1 && (
           <Step1TypeGrade
             params={params}
@@ -682,9 +721,14 @@ export const App: React.FC = () => {
             onChangeParams={handleChangeParams}
             onBack={() => setCurrentStep(1)}
             onGenerate={handleGenerate}
+            onCancelGenerate={handleCancelGenerate}
             onSkipToEditor={handleDirectCreateOrEdit}
             generating={generating}
+            generateElapsedSec={generateElapsedSec}
             statusMessage={statusMessage}
+            generateError={generateError}
+            hasApiKey={Boolean(apiKey.trim())}
+            onOpenApiKeyModal={() => setApiKeyModalSignal((s) => s + 1)}
           />
         )}
 
@@ -726,13 +770,8 @@ export const App: React.FC = () => {
       <footer className="border-t border-slate-200 bg-white py-4 px-4 sm:px-6 text-center text-xs text-slate-500">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-2">
-            <img
-              src={DAEGU_EDU_LOGO}
-              alt="대구광역시교육청"
-              className="w-5 h-5 object-contain"
-            />
             <span>
-              <strong className="text-[#09396A]">대구광역시교육청 · DELTA 대구형 영어듣기 출제 스튜디오</strong> · 2022 개정 교육과정 성취기준
+              <strong className="text-[#09396A]">DELTA 영어듣기 출제 스튜디오</strong> · 2022 개정 교육과정 성취기준
             </span>
           </span>
           <span>교사 출제·인쇄 전용 (원어민 MP3 음원 + 한컴 HWPX 문서 출력)</span>

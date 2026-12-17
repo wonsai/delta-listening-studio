@@ -2,7 +2,7 @@
   "name": "delta-listening-studio",
   "private": true,
   "version": "1.0.0",
-  "description": "DELTA 대구형 영어듣기 평가 출제 플랫폼 (AI 자동 출제 · 원어민 음성 MP3 합성 · HWPX 문서 출력)",
+  "description": "DELTA 영어듣기 평가 출제 플랫폼 (AI 자동 출제 · 원어민 음성 MP3 합성 · HWPX 문서 출력)",
   "type": "module",
   "scripts": {
     "dev": "vite",
