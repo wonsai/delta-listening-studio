@@ -20,6 +20,7 @@ import {
 } from '../data/taxonomy';
 import {
   formatReferenceExamplesForPrompt,
+  getGradeBenchmarkGuidance,
   selectReferenceExamples,
 } from '../data/pastItemsDb';
 import { DEFAULT_OPERATION_GUIDE } from '../data/sampleItems';
@@ -937,6 +938,7 @@ export async function generateListeningItems(
     slotPlan.map((s) => ({
       mode: params.mode,
       schoolLevel: params.schoolLevel,
+      grade: params.grade,
       format: s.format,
       skill: s.skill,
       textType: s.textType,
@@ -946,9 +948,13 @@ export async function generateListeningItems(
     4
   );
   const referenceBlock = formatReferenceExamplesForPrompt(selectedRefs);
+  const gradeBenchmarkBlock = getGradeBenchmarkGuidance(
+    params.schoolLevel,
+    params.grade
+  );
 
-  const systemInstruction = `당신은 'DELTA 영어듣기 평가 출제 스튜디오' 수석 출제위원이자, IB DP English B Paper 2 · 대학수학능력시험 영어 듣기 출제 전문가 및 원어민 영어듣기 대본 감수자입니다.
-교사가 설정한 평가 유형, 학년/과목, 성취기준, 수행지시어, 소재, 어휘 수준 및 목표 어휘 수에 맞추어 학교 정기고사 및 수행평가에 즉시 투입할 수 있는 최고 품질의 영어듣기 평가 문항 원안을 출제합니다.
+  const systemInstruction = `당신은 'DELTA 영어듣기 평가 출제 스튜디오' 수석 출제위원이자, IB DP English B Paper 2 · 대학수학능력시험 · 전국 시도교육청 중학교 영어 듣기 출제 전문가 및 원어민 영어듣기 대본 감수자입니다.
+교사가 설정한 평가 유형, 학년/과목, 성취기준, 수행지시어, 소재, 어휘 수준 및 목표 어휘 수에 맞추어 학교 정기고사 및 수행평가에 즉시 투입할 수 있는 최고 품질의 영어듣기 평가 문항 원안을 출제합니다.${gradeBenchmarkBlock}
 
 [절대 준수 원칙 A · 원어민 자연 구어체(Natural Spoken English) & 직역 금지]
 - 영어 대본(transcript)은 읽기 지문이 아니라, 실제 영어권 원어민이 일상·학교·방송에서 **소리 내어 말하는 구어체**로 작성합니다.

@@ -4,14 +4,16 @@ import {
   QuestionFormatType,
   VocabLevelId,
 } from '../types/assessment';
+import sidoMiddleRaw from './sidoMiddlePastDb.json';
 
 /**
  * 기출문항 레퍼런스 DB 스키마
- * - 2024~2026학년도 대학수학능력시험 영어 영역 듣기평가 기출 문항(45문항) 및
- *   대구형(IB) 서답형 기준 샘플을 구조화하여 저장합니다.
- * - AI 출제 시 교사가 요청한 각 슬롯(문항 형식·평가 기능·담화 유형)에 가장 적합한
+ * - 2022~2026학년도 전국 시도교육청 중1·중2·중3 영어듣기능력평가 기출(507문항),
+ *   2024~2026학년도 대학수학능력시험 영어 영역 듣기평가 기출(45문항),
+ *   IB Paper 2 서답형·선택형 기준 샘플(8문항)을 구조화하여 저장합니다.
+ * - AI 출제 시 교사가 요청한 각 슬롯(학교급·학년·문항 형식·평가 기능·담화 유형)에 가장 적합한
  *   기출 레퍼런스를 동적 선별(Few-shot RAG)하여 자연스러운 구어체, 발문 어투,
- *   오답 소거 구조, 선지 병렬성과 난이도 감각을 그대로 반영합니다.
+ *   오답 소거 구조, 선지 병렬성과 학년별 난이도 감각을 그대로 반영합니다.
  * - 소재·고유명사·내용은 절대 복제하지 않고 오직 스타일·구조·어휘 수준만 참고합니다.
  */
 export interface PastExamReference {
@@ -38,7 +40,7 @@ export interface PastExamReference {
   styleNote?: string;          // 출제 시 참고할 핵심 구조·구어체 포인트
 }
 
-export const PAST_ITEMS_DB: PastExamReference[] = [
+const BASE_PAST_ITEMS_DB: PastExamReference[] = [
   // =========================================================================
   // 2024학년도 대학수학능력시험 영어 영역 듣기평가 (1~17번, 그림 4번 제외 15문항)
   // =========================================================================
@@ -1750,18 +1752,42 @@ M: None. Most adults quit running because they feel judged by numbers on a scree
   },
 ];
 
+const SIDO_MIDDLE_ITEMS_DB: PastExamReference[] =
+  sidoMiddleRaw as PastExamReference[];
+
+export const PAST_ITEMS_DB: PastExamReference[] = [
+  ...BASE_PAST_ITEMS_DB,
+  ...SIDO_MIDDLE_ITEMS_DB,
+];
+
 export const PAST_DB_STATS = {
   totalCount: PAST_ITEMS_DB.length,
   csatCount: PAST_ITEMS_DB.filter((r) => r.id.startsWith('csat-')).length,
   csatYears: Array.from(
-    new Set(PAST_ITEMS_DB.filter((r) => r.year).map((r) => r.year as number))
+    new Set(
+      PAST_ITEMS_DB.filter((r) => r.id.startsWith('csat-') && r.year).map(
+        (r) => r.year as number
+      )
+    )
   ).sort(),
+  sidoMiddleCount: SIDO_MIDDLE_ITEMS_DB.length,
+  sidoMiddleYears: Array.from(
+    new Set(
+      SIDO_MIDDLE_ITEMS_DB.filter((r) => r.year).map((r) => r.year as number)
+    )
+  ).sort(),
+  sidoMiddleByGrade: {
+    '1학년': SIDO_MIDDLE_ITEMS_DB.filter((r) => r.grade === '1학년').length,
+    '2학년': SIDO_MIDDLE_ITEMS_DB.filter((r) => r.grade === '2학년').length,
+    '3학년': SIDO_MIDDLE_ITEMS_DB.filter((r) => r.grade === '3학년').length,
+  },
   ibSampleCount: PAST_ITEMS_DB.filter((r) => r.mode === 'ib').length,
 };
 
 export interface ReferenceSlotQuery {
   mode: AssessmentMode;
   schoolLevel: '고' | '중';
+  grade?: string;
   format: QuestionFormatType;
   skill: string;
   textType: string;
@@ -1769,27 +1795,65 @@ export interface ReferenceSlotQuery {
   vocabLevelId: VocabLevelId;
 }
 
+function parseGradeNumber(grade?: string): number {
+  if (!grade) return 0;
+  const m = grade.match(/([123])/);
+  return m ? Number(m[1]) : 0;
+}
+
 function scoreReferenceForQuery(
   ref: PastExamReference,
   q: ReferenceSlotQuery
 ): number {
   let s = 0;
-  if (ref.questionFormat === q.format) s += 5;
+  if (ref.questionFormat === q.format) s += 5.5;
   if (ref.skill === q.skill) s += 8;
   else if (ref.altSkills?.includes(q.skill)) s += 4.5;
   if (ref.textType === q.textType) s += 2.5;
-  if (ref.mode === q.mode) s += 2;
-  if (ref.schoolLevel === q.schoolLevel) s += 1.5;
-  if (ref.difficulty === q.difficulty) s += 1;
-  if (ref.vocabLevelId === q.vocabLevelId) s += 0.5;
+  if (ref.mode === q.mode) s += 2.5;
+
+  // 학교급 및 학년 정밀 매칭 (중1·중2·중3 시도교육청 기출 vs 고등 수능 기출 구분)
+  if (ref.schoolLevel === q.schoolLevel) {
+    s += 6;
+    const qGradeNum = parseGradeNumber(q.grade);
+    const refGradeNum = parseGradeNumber(ref.grade);
+    if (qGradeNum > 0 && refGradeNum > 0) {
+      if (qGradeNum === refGradeNum) s += 4.5;
+      else if (Math.abs(qGradeNum - refGradeNum) === 1) s += 1.5;
+    }
+  } else if (q.schoolLevel === '중' && q.mode === 'std') {
+    // 중학교 선택형 출제 시 고등 수능 지문이 무분별하게 섞이지 않도록 감점
+    s -= 3;
+  }
+
+  if (ref.difficulty === q.difficulty) s += 1.2;
+  if (ref.vocabLevelId === q.vocabLevelId) s += 1.0;
   return s;
 }
 
 /**
+ * 2022~2026 시도교육청 중학교 기출 507문항 분석에서 도출된 학년별 실증 벤치마크 가이드
+ */
+export function getGradeBenchmarkGuidance(
+  schoolLevel: '고' | '중',
+  grade?: string
+): string {
+  if (schoolLevel !== '중') return '';
+  const gNum = parseGradeNumber(grade);
+  if (gNum === 1) {
+    return `\n[시도교육청 중1 영어듣기 기출 실증 벤치마크 (2022~2026, ${PAST_DB_STATS.sidoMiddleByGrade['1학년']}문항 분석)]\n- 실제 중1 기출 평균 길이는 약 52단어(짧은 6~8턴 구어체 대화 또는 간결한 안내 담화)이며, 기본 시제·간단한 조동사(can, will, should)·초빈출 일상 어휘 중심으로 구성됩니다.\n- 단문 위주의 명료한 화자 전환을 유지하고, 교사가 지정한 목표 단어 수를 준수하되 중1 수준을 넘는 복잡한 복문·고교 추상 어휘를 배제하세요.`;
+  }
+  if (gNum === 2) {
+    return `\n[시도교육청 중2 영어듣기 기출 실증 벤치마크 (2022~2026, ${PAST_DB_STATS.sidoMiddleByGrade['2학년']}문항 분석)]\n- 실제 중2 기출 평균 길이는 약 65단어이며, 과거·미래·현재완료·이유(because)/조건(if) 표현을 활용한 자연스러운 일상 대화(할 일, 이유, 언급안됨, 금액, 응답 등)가 핵심입니다.\n- 교사가 지정한 목표 단어 수를 준수하되 중2 학습자가 귀로 한 번에 이해할 수 있는 일상 구어체와 명료한 오답 소거 단서를 사용하세요.`;
+  }
+  return `\n[시도교육청 중3 영어듣기 기출 실증 벤치마크 (2022~2026, ${PAST_DB_STATS.sidoMiddleByGrade['3학년']}문항 분석)]\n- 실제 중3 기출 평균 길이는 약 83단어이며, 도표 조건 소거, 금액 할인 계산, 7~9턴 대화 후 영어 응답, 상황 설명 후 할 말 등 수능 입문형 구조가 고루 등장합니다.\n- 중3 교육과정 어휘(1,500단어 내외)와 자연스러운 구어체 표현을 유지하면서 명확한 맥락 단서와 매력적인 오답 선지를 설계하세요.`;
+}
+
+/**
  * 출제 슬롯별 맞춤형 기출 레퍼런스를 선별합니다.
- * - 다문항 배치 시 각기 다른 평가 기능(skill)마다 대표 기출 1개씩 골고루 매칭하여
- *   수능·기출의 실제 구어체 톤, 오답 소거 패턴, 선지 구조를 최대한 반영합니다.
- * - 동일 점수의 2024·2025·2026 기출 중에서는 매 출제 시 다양하게 순환 선택합니다.
+ * - 다문항 배치 시 각기 다른 평가 기능(skill)과 학교급·학년에 맞는 대표 기출 1개씩 골고루 매칭하여
+ *   시도교육청(중1~3)·수능·IB 기출의 실제 구어체 톤, 오답 소거 패턴, 선지 구조를 최대한 반영합니다.
+ * - 동일 점수의 연도별 기출 중에서는 매 출제 시 다양하게 순환 선택합니다.
  */
 export function selectReferenceExamples(
   queries: ReferenceSlotQuery[],
@@ -1832,7 +1896,7 @@ export function formatReferenceExamplesForPrompt(
 
   const blocks = refs.map((r, idx) => {
     const lines: string[] = [
-      `[기출 레퍼런스 ${idx + 1}: ${r.source} | 형식=${r.questionFormat} | 평가기능=${r.skill} | 담화유형=${r.textType}]`,
+      `[기출 레퍼런스 ${idx + 1}: ${r.source} | 대상=${r.schoolLevel}${r.grade || ''} | 형식=${r.questionFormat} | 평가기능=${r.skill} | 담화유형=${r.textType}]`,
       `발문: ${r.questionPrompt}`,
       `대본:\n${r.transcript}`,
     ];
@@ -1858,7 +1922,7 @@ export function formatReferenceExamplesForPrompt(
     return lines.join('\n');
   });
 
-  return `\n[실제 기출문제 레퍼런스 DB (2024~2026 수능 영어듣기 포함) — 소재·고유명사·상황은 절대 복제하지 말고, 원어민 구어체 수준, 대본 길이, 오답 소거 구조, 발문·선지 병렬 형식만 정확히 본받으세요]\n${blocks.join(
+  return `\n[실제 기출문제 레퍼런스 DB (시도교육청 중1~3 2022~2026 · 수능 2024~2026 · IB Paper 2) — 소재·고유명사·상황은 절대 복제하지 말고, 해당 학년의 원어민 구어체 수준, 대본 길이, 오답 소거 구조, 발문·선지 병렬 형식만 정확히 본받으세요]\n${blocks.join(
     '\n---\n'
   )}\n`;
 }

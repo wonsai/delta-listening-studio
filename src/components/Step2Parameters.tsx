@@ -606,7 +606,7 @@ export const Step2Parameters: React.FC<Step2Props> = ({
                 </h2>
               </div>
               <span className="text-[11px] font-bold text-[#357DC7] bg-[#EAF2FB] px-2.5 py-1 rounded-full">
-                수능 기출 {PAST_DB_STATS.csatCount}문항 · IB Paper 2 설계형 {PAST_DB_STATS.ibSampleCount}문항 연동 · 자동 타당도 검증
+                시도교육청 중1~3 {PAST_DB_STATS.sidoMiddleCount}문항 · 수능 {PAST_DB_STATS.csatCount}문항 · IB {PAST_DB_STATS.ibSampleCount}문항 연동 (총 {PAST_DB_STATS.totalCount}문항)
               </span>
             </div>
 
