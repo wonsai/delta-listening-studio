@@ -5,12 +5,14 @@ import {
   VocabLevelId,
 } from '../types/assessment';
 import sidoMiddleRaw from './sidoMiddlePastDb.json';
+import sidoHighRaw from './sidoHighPastDb.json';
 
 /**
  * 기출문항 레퍼런스 DB 스키마
  * - 2022~2026학년도 전국 시도교육청 중1·중2·중3 영어듣기능력평가 기출(507문항),
+ *   2020~2026학년도 전국 시도교육청 고1·고2·고3 영어듣기능력평가 기출(730문항),
  *   2024~2026학년도 대학수학능력시험 영어 영역 듣기평가 기출(45문항),
- *   IB Paper 2 서답형·선택형 기준 샘플(8문항)을 구조화하여 저장합니다.
+ *   IB Paper 2 서답형·선택형 기준 샘플(10문항)을 구조화하여 저장합니다.
  * - AI 출제 시 교사가 요청한 각 슬롯(학교급·학년·문항 형식·평가 기능·담화 유형)에 가장 적합한
  *   기출 레퍼런스를 동적 선별(Few-shot RAG)하여 자연스러운 구어체, 발문 어투,
  *   오답 소거 구조, 선지 병렬성과 학년별 난이도 감각을 그대로 반영합니다.
@@ -1755,9 +1757,13 @@ M: None. Most adults quit running because they feel judged by numbers on a scree
 const SIDO_MIDDLE_ITEMS_DB: PastExamReference[] =
   sidoMiddleRaw as PastExamReference[];
 
+const SIDO_HIGH_ITEMS_DB: PastExamReference[] =
+  sidoHighRaw as PastExamReference[];
+
 export const PAST_ITEMS_DB: PastExamReference[] = [
   ...BASE_PAST_ITEMS_DB,
   ...SIDO_MIDDLE_ITEMS_DB,
+  ...SIDO_HIGH_ITEMS_DB,
 ];
 
 export const PAST_DB_STATS = {
@@ -1780,6 +1786,17 @@ export const PAST_DB_STATS = {
     '1학년': SIDO_MIDDLE_ITEMS_DB.filter((r) => r.grade === '1학년').length,
     '2학년': SIDO_MIDDLE_ITEMS_DB.filter((r) => r.grade === '2학년').length,
     '3학년': SIDO_MIDDLE_ITEMS_DB.filter((r) => r.grade === '3학년').length,
+  },
+  sidoHighCount: SIDO_HIGH_ITEMS_DB.length,
+  sidoHighYears: Array.from(
+    new Set(
+      SIDO_HIGH_ITEMS_DB.filter((r) => r.year).map((r) => r.year as number)
+    )
+  ).sort(),
+  sidoHighByGrade: {
+    '1학년': SIDO_HIGH_ITEMS_DB.filter((r) => r.grade === '1학년').length,
+    '2학년': SIDO_HIGH_ITEMS_DB.filter((r) => r.grade === '2학년').length,
+    '3학년': SIDO_HIGH_ITEMS_DB.filter((r) => r.grade === '3학년').length,
   },
   ibSampleCount: PAST_ITEMS_DB.filter((r) => r.mode === 'ib').length,
 };
@@ -1832,21 +1849,31 @@ function scoreReferenceForQuery(
 }
 
 /**
- * 2022~2026 시도교육청 중학교 기출 507문항 분석에서 도출된 학년별 실증 벤치마크 가이드
+ * 시도교육청 중1~3(507문항) · 고1~3(730문항) 기출 1,237문항 분석에서 도출된 학년별 실증 벤치마크 가이드
  */
 export function getGradeBenchmarkGuidance(
   schoolLevel: '고' | '중',
   grade?: string
 ): string {
-  if (schoolLevel !== '중') return '';
   const gNum = parseGradeNumber(grade);
+  if (schoolLevel === '중') {
+    if (gNum === 1) {
+      return `\n[시도교육청 중1 영어듣기 기출 실증 벤치마크 (2022~2026, ${PAST_DB_STATS.sidoMiddleByGrade['1학년']}문항 분석)]\n- 실제 중1 기출 평균 길이는 약 52단어(짧은 6~8턴 구어체 대화 또는 간결한 안내 담화)이며, 기본 시제·간단한 조동사(can, will, should)·초빈출 일상 어휘 중심으로 구성됩니다.\n- 단문 위주의 명료한 화자 전환을 유지하고, 교사가 지정한 목표 단어 수를 준수하되 중1 수준을 넘는 복잡한 복문·고교 추상 어휘를 배제하세요.`;
+    }
+    if (gNum === 2) {
+      return `\n[시도교육청 중2 영어듣기 기출 실증 벤치마크 (2022~2026, ${PAST_DB_STATS.sidoMiddleByGrade['2학년']}문항 분석)]\n- 실제 중2 기출 평균 길이는 약 65단어이며, 과거·미래·현재완료·이유(because)/조건(if) 표현을 활용한 자연스러운 일상 대화(할 일, 이유, 언급안됨, 금액, 응답 등)가 핵심입니다.\n- 교사가 지정한 목표 단어 수를 준수하되 중2 학습자가 귀로 한 번에 이해할 수 있는 일상 구어체와 명료한 오답 소거 단서를 사용하세요.`;
+    }
+    return `\n[시도교육청 중3 영어듣기 기출 실증 벤치마크 (2022~2026, ${PAST_DB_STATS.sidoMiddleByGrade['3학년']}문항 분석)]\n- 실제 중3 기출 평균 길이는 약 83단어이며, 도표 조건 소거, 금액 할인 계산, 7~9턴 대화 후 영어 응답, 상황 설명 후 할 말 등 수능 입문형 구조가 고루 등장합니다.\n- 중3 교육과정 어휘(1,500단어 내외)와 자연스러운 구어체 표현을 유지하면서 명확한 맥락 단서와 매력적인 오답 선지를 설계하세요.`;
+  }
+
+  // 고등학교 1·2·3학년 실증 벤치마크
   if (gNum === 1) {
-    return `\n[시도교육청 중1 영어듣기 기출 실증 벤치마크 (2022~2026, ${PAST_DB_STATS.sidoMiddleByGrade['1학년']}문항 분석)]\n- 실제 중1 기출 평균 길이는 약 52단어(짧은 6~8턴 구어체 대화 또는 간결한 안내 담화)이며, 기본 시제·간단한 조동사(can, will, should)·초빈출 일상 어휘 중심으로 구성됩니다.\n- 단문 위주의 명료한 화자 전환을 유지하고, 교사가 지정한 목표 단어 수를 준수하되 중1 수준을 넘는 복잡한 복문·고교 추상 어휘를 배제하세요.`;
+    return `\n[시도교육청 고1 영어듣기 기출 실증 벤치마크 (2020~2026, ${PAST_DB_STATS.sidoHighByGrade['1학년']}문항 분석)]\n- 실제 고1 기출 평균 길이는 약 98단어이며, 공통영어1·2 수준의 자연스러운 학교·일상·지역사회 대화와 방송 담화(목적·의견·이유·금액·도표·응답·상황)가 중심입니다.\n- 지나치게 학술적인 고3 추상 어휘를 피하고, 1,800단어 이내의 친숙한 구어체 표현과 명확한 조건 소거·재진술 구조를 활용하세요.`;
   }
   if (gNum === 2) {
-    return `\n[시도교육청 중2 영어듣기 기출 실증 벤치마크 (2022~2026, ${PAST_DB_STATS.sidoMiddleByGrade['2학년']}문항 분석)]\n- 실제 중2 기출 평균 길이는 약 65단어이며, 과거·미래·현재완료·이유(because)/조건(if) 표현을 활용한 자연스러운 일상 대화(할 일, 이유, 언급안됨, 금액, 응답 등)가 핵심입니다.\n- 교사가 지정한 목표 단어 수를 준수하되 중2 학습자가 귀로 한 번에 이해할 수 있는 일상 구어체와 명료한 오답 소거 단서를 사용하세요.`;
+    return `\n[시도교육청 고2 영어듣기 기출 실증 벤치마크 (2020~2026, ${PAST_DB_STATS.sidoHighByGrade['2학년']}문항 분석)]\n- 실제 고2 기출 평균 길이는 약 111단어이며, 영어Ⅰ·Ⅱ 수준의 의견·요지·긴 응답·상황 설명 및 1지문 2문항 복합 강연 담화(주제+언급안됨)까지 폭넓게 출제됩니다.\n- 2,000~2,500단어 수준의 자연스러운 구어체와 다단계 조건 소거, 패러프레이징 기반 선지를 균형 있게 구성하세요.`;
   }
-  return `\n[시도교육청 중3 영어듣기 기출 실증 벤치마크 (2022~2026, ${PAST_DB_STATS.sidoMiddleByGrade['3학년']}문항 분석)]\n- 실제 중3 기출 평균 길이는 약 83단어이며, 도표 조건 소거, 금액 할인 계산, 7~9턴 대화 후 영어 응답, 상황 설명 후 할 말 등 수능 입문형 구조가 고루 등장합니다.\n- 중3 교육과정 어휘(1,500단어 내외)와 자연스러운 구어체 표현을 유지하면서 명확한 맥락 단서와 매력적인 오답 선지를 설계하세요.`;
+  return `\n[시도교육청 고3 · 수능 영어듣기 기출 실증 벤치마크 (2020~2026, 고3 ${PAST_DB_STATS.sidoHighByGrade['3학년']}문항 + 수능 ${PAST_DB_STATS.csatCount}문항 분석)]\n- 실제 고3·수능 기출 평균 길이는 약 114단어(복합 강연 담화는 150~180단어)이며, 수능 1~17번 표준 유형과 정교한 패러프레이징·오답 매력도·맥락 추론이 핵심입니다.\n- 원어민 자연 구어체를 유지하면서도 단순 단어 일치가 아닌 화자 의도·논리 관계·다조건 소거를 평가하는 실전 수능 수준으로 설계하세요.`;
 }
 
 /**
@@ -1922,7 +1949,7 @@ export function formatReferenceExamplesForPrompt(
     return lines.join('\n');
   });
 
-  return `\n[실제 기출문제 레퍼런스 DB (시도교육청 중1~3 2022~2026 · 수능 2024~2026 · IB Paper 2) — 소재·고유명사·상황은 절대 복제하지 말고, 해당 학년의 원어민 구어체 수준, 대본 길이, 오답 소거 구조, 발문·선지 병렬 형식만 정확히 본받으세요]\n${blocks.join(
+  return `\n[실제 기출문제 레퍼런스 DB (시도교육청 중1~3 507문항 · 고1~3 730문항 · 수능 45문항 · IB Paper 2) — 소재·고유명사·상황은 절대 복제하지 말고, 해당 학년의 원어민 구어체 수준, 대본 길이, 오답 소거 구조, 발문·선지 병렬 형식만 정확히 본받으세요]\n${blocks.join(
     '\n---\n'
   )}\n`;
 }
