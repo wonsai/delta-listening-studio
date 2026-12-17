@@ -9,6 +9,10 @@ import {
   getDefaultEnglishOptionSkills,
   getListeningPrimaryStandardsForSubject,
 } from '../data/taxonomy';
+import {
+  IB_DIFFICULTY_PROFILES,
+  getIbFormatsForDifficulty,
+} from '../data/ibAlgorithmRules';
 
 export interface ItemSlotSpec {
   itemNo: number;
@@ -269,10 +273,16 @@ export function buildItemSlotPlan(params: GenerationParams): ItemSlotSpec[] {
     }
   } else {
     const validSelected = params.questionFormats.filter((f) => f !== 'mcq_5');
-    const pool: QuestionFormatType[] =
+    const basePool: QuestionFormatType[] =
       validSelected.length > 0 ? validSelected : IB_PAPER2_CORE_FORMATS;
+    // IB SL(Text A) / 표준(Text B) / HL(Text C) 난이도 계층 우선순위에 맞춰 형식 배분 순서 정렬
+    const diffPreferred = getIbFormatsForDifficulty(params.difficulty);
+    const prioritizedPool: QuestionFormatType[] = [
+      ...diffPreferred.filter((f) => basePool.includes(f)),
+      ...basePool.filter((f) => !diffPreferred.includes(f)),
+    ];
     for (let i = 0; i < count; i++) {
-      formatSlots.push(pool[i % pool.length]);
+      formatSlots.push(prioritizedPool[i % prioritizedPool.length]);
     }
   }
 
@@ -437,16 +447,24 @@ export function buildItemSlotPlan(params: GenerationParams): ItemSlotSpec[] {
   }
 
   // 3) 담화·대화 유형 슬롯 배열 구성 (문항 수 및 문항 유형 특성 연동)
-  const autoTextCycle = [
-    '대화문',
-    '담화문(안내 방송)',
-    '대화문',
-    '담화문(음성 메시지)',
-    '대화문',
-    '담화문(강연·발표)',
-    '인터뷰',
-    '토론·의견 교환',
-  ];
+  const autoTextCycle =
+    params.mode === 'ib'
+      ? IB_DIFFICULTY_PROFILES[params.difficulty]?.preferredGenres || [
+          '인터뷰',
+          '대화문',
+          '담화문(강연·발표)',
+          '담화문(안내 방송)',
+        ]
+      : [
+          '대화문',
+          '담화문(안내 방송)',
+          '대화문',
+          '담화문(음성 메시지)',
+          '대화문',
+          '담화문(강연·발표)',
+          '인터뷰',
+          '토론·의견 교환',
+        ];
 
   const dialogueRequiredSkills = new Set([
     '짧은응답',

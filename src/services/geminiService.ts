@@ -24,6 +24,7 @@ import {
   selectReferenceExamples,
 } from '../data/pastItemsDb';
 import { getGradeCorpusProfile } from '../data/corpusBenchmarks';
+import { buildIbAlgorithmPromptBlock } from '../data/ibAlgorithmRules';
 import { DEFAULT_OPERATION_GUIDE } from '../data/sampleItems';
 import {
   ItemValidationReport,
@@ -1095,6 +1096,15 @@ export async function generateListeningItems(
       Math.min(3, Math.max(2, chunkSlots.length))
     );
     const chunkReferenceBlock = formatReferenceExamplesForPrompt(chunkRefs);
+    const chunkIbAlgorithmBlock =
+      params.mode === 'ib'
+        ? buildIbAlgorithmPromptBlock(
+            params.difficulty,
+            chunkUniqueFormats,
+            params.schoolLevel,
+            params.grade
+          )
+        : '';
     const topicDirective = params.selectedTopics.length
       ? params.selectedTopics.join(', ')
       : `${autoTopicBuckets[chunkIdx % autoTopicBuckets.length]} 중심으로 문항 간 소재가 겹치지 않게 다양하게 배정`;
@@ -1139,6 +1149,7 @@ ${params.requiredWords.trim() ? `- 반드시 대본에 자연스럽게 포함할
 ${params.selectedExpressions.length ? `- 반영할 [별표 2] 의사소통 기능: ${params.selectedExpressions.join(', ')}` : ''}
 ${params.selectedStructures.length ? `- 반영할 [별표 4] 언어 형식(구문): ${params.selectedStructures.join(', ')}` : ''}
 ${params.extraInstructions.trim() ? `- 교사 추가 요청사항: ${params.extraInstructions}` : ''}
+${chunkIbAlgorithmBlock}
 ${chunkReferenceBlock}
 반드시 JSON 스키마의 items 배열 안에 정확히 ${chunkSlots.length}개의 문항 객체를 순서대로 담아 반환하세요.`;
   };
@@ -1314,13 +1325,22 @@ export async function refineSingleItem(
     2
   );
   const refineRefBlock = formatReferenceExamplesForPrompt(refineRefs);
+  const refineIbBlock =
+    currentItem.mode === 'ib'
+      ? buildIbAlgorithmPromptBlock(
+          currentItem.difficulty,
+          [currentItem.questionFormat],
+          params.schoolLevel,
+          params.grade
+        )
+      : '';
   const gradeBenchBlock = getGradeBenchmarkGuidance(
     params.schoolLevel,
     params.grade
   );
 
   const systemInstruction = `당신은 중등 영어듣기 출제 전문 AI 보조교사이자 원어민 구어체 감수자입니다.
-교사가 현재 편집 중인 문항 데이터(JSON)를 바탕으로 교사의 수정 요청사항을 정확히 반영하여 개선된 단일 문항 JSON을 반환하세요.${gradeBenchBlock}
+교사가 현재 편집 중인 문항 데이터(JSON)를 바탕으로 교사의 수정 요청사항을 정확히 반영하여 개선된 단일 문항 JSON을 반환하세요.${gradeBenchBlock}${refineIbBlock}
 [필수 준수 원칙]
 1. 원어민 자연 구어체: 한국어 직역(예: meteorological center, ecological transition 등)과 일상 대화에 어색한 문어체/전문어(utilize, commence, relocate, rectify 등)를 피하고 원어민이 실제 말하는 쉬운 구어 표현으로 작성하세요.
    - 현재 난이도 기준(${currentItem.difficulty} / ${currentItem.vocabLevelLabel}): ${difficultyGuide}
