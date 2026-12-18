@@ -699,7 +699,14 @@ export const App: React.FC = () => {
       return;
     }
     const cleanItems = items.map(
-      ({ audioBlob: _b, audioUrl: _u, ...serializable }) => serializable
+      ({
+        audioBlob: _b,
+        audioUrl: _u,
+        audioChimeBlob: _cb,
+        audioIntroBlob: _ib,
+        audioMainBlob: _mb,
+        ...serializable
+      }) => serializable
     );
     const payload = JSON.stringify(
       {
@@ -728,7 +735,18 @@ export const App: React.FC = () => {
       if (parsed.params) {
         setParams((prev) => ({ ...prev, ...parsed.params }));
       }
-      setItems(renumberItems(parsed.items));
+      const sanitizedItems = (parsed.items as ListeningItem[]).map((raw) => {
+        const {
+          audioBlob: _b,
+          audioUrl: _u,
+          audioChimeBlob: _cb,
+          audioIntroBlob: _ib,
+          audioMainBlob: _mb,
+          ...rest
+        } = raw;
+        return rest as ListeningItem;
+      });
+      setItems(renumberItems(sanitizedItems));
       setActiveIndex(0);
       setCurrentStep(3);
       showNotice(

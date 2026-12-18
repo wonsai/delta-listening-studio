@@ -211,6 +211,13 @@ export function serializeTableToPipe(rows: string[][]): string {
 }
 
 /**
+ * 안내문/상자 본문에 파이프 표(| A | B |)가 포함되어 있는지 여부를 반환합니다.
+ */
+export function hasPipeTable(body: string): boolean {
+  return parseStimulusSegments(body).some((s) => s.kind === 'table');
+}
+
+/**
  * HWPX 상자 내부 출력용으로 파이프 표를 깔끔한 격자 텍스트 줄로 변환합니다.
  */
 export function formatStimulusLinesForHwpx(body: string): string[] {

@@ -10,7 +10,11 @@ import {
 import { getExamPaperTemplateHwpxBytes } from '../assets/examPaperTemplateHwpx';
 import { getSkeletonHwpxBytes } from '../assets/skeletonHwpx';
 import { GenerationParams, ListeningItem, SubQuestionItem } from '../types/assessment';
-import { countTranscriptWords, formatStimulusLinesForHwpx } from './wordUtils';
+import {
+  countTranscriptWords,
+  formatStimulusLinesForHwpx,
+  hasPipeTable,
+} from './wordUtils';
 
 const HP_NS = 'http://www.hancom.co.kr/hwpml/2011/paragraph';
 
@@ -544,8 +548,12 @@ export async function buildMasterSpecHwpx(
       },
     ];
 
-    // 포스터/안내문/체크표/진술문 상자 (중첩 박스 테이블로 깔끔하게 렌더링)
-    if (item.stimulusTitle.trim() || (item.stimulusBody.trim() && isBoxStimulusFormat(item.questionFormat))) {
+    // 포스터/안내문/체크표/진술문/파이프 표 상자 (중첩 박스 테이블로 깔끔하게 렌더링)
+    if (
+      item.stimulusTitle.trim() ||
+      hasPipeTable(item.stimulusBody) ||
+      (item.stimulusBody.trim() && isBoxStimulusFormat(item.questionFormat))
+    ) {
       questionBlocks.push({
         kind: 'text',
         text: '',
@@ -596,8 +604,7 @@ export async function buildMasterSpecHwpx(
         charPrId: st.charBodySmall,
         paraPrId: st.paraLeft,
       });
-      String(item.stimulusBody)
-        .split(/\r?\n/)
+      formatStimulusLinesForHwpx(String(item.stimulusBody || ''))
         .forEach((line) => {
           questionBlocks.push({
             kind: 'text',
@@ -620,6 +627,56 @@ export async function buildMasterSpecHwpx(
             text: `${prefixes[oIdx]} ${opt.trim()}`,
             charPrId: st.charBody,
             paraPrId: st.paraLeft,
+          });
+        }
+      });
+    }
+
+    // 복합 다문항(subQuestions)이 있는 경우 명세서 문항지 칸에 함께 수록
+    if (Array.isArray(item.subQuestions) && item.subQuestions.length > 0) {
+      item.subQuestions.forEach((sq) => {
+        questionBlocks.push({
+          kind: 'text',
+          text: '',
+          charPrId: st.charBodySmall,
+          paraPrId: st.paraLeft,
+        });
+        questionBlocks.push({
+          kind: 'text',
+          text: `(${sq.subNo}) ${sq.questionPrompt} [${sq.totalMarks || 2}점]`,
+          charPrId: st.charBodyBold,
+          paraPrId: st.paraLeft,
+        });
+        if (sq.stimulusTitle?.trim() || sq.stimulusBody?.trim()) {
+          if (sq.stimulusTitle?.trim()) {
+            questionBlocks.push({
+              kind: 'text',
+              text: sq.stimulusTitle.trim(),
+              charPrId: st.charTableHeader,
+              paraPrId: st.paraCenter,
+            });
+          }
+          formatStimulusLinesForHwpx(sq.stimulusBody || '').forEach((ln) => {
+            questionBlocks.push({
+              kind: 'text',
+              text: ln,
+              charPrId: st.charBody,
+              paraPrId: st.paraLeft,
+            });
+          });
+        }
+        if (sq.format === 'mcq_5' || sq.format === 'ib_mcq_3') {
+          const sqPrefixes = sq.format === 'ib_mcq_3' ? IB_CHOICE_LETTERS : CIRCLED_NUMS;
+          const sqMax = sq.format === 'ib_mcq_3' ? 3 : 5;
+          (sq.options || []).slice(0, sqMax).forEach((opt, oIdx) => {
+            if (opt.trim()) {
+              questionBlocks.push({
+                kind: 'text',
+                text: `  ${sqPrefixes[oIdx]} ${opt.trim()}`,
+                charPrId: st.charBody,
+                paraPrId: st.paraLeft,
+              });
+            }
           });
         }
       });
@@ -838,6 +895,7 @@ function estimateSingleItemHeightHwpUnit(item: ListeningItem): number {
 
   const hasBox =
     Boolean(item.stimulusTitle.trim()) ||
+    hasPipeTable(item.stimulusBody) ||
     (Boolean(item.stimulusBody.trim()) &&
       (isBoxStimulusFormat(item.questionFormat) || !item.isConstructedResponse));
 
@@ -1770,17 +1828,17 @@ export async function buildOfficialExamHwpx(
       )
     );
 
-    // 제시문 상자 / 포스터 / 체크표 / <보 기> 또는 서답형 소문항 안내
+    // 제시문 상자 / 포스터 / 체크표 / 표 / <보 기> 또는 서답형 소문항 안내
     const shouldRenderBox =
       Boolean(item.stimulusTitle.trim()) ||
+      hasPipeTable(item.stimulusBody) ||
       (Boolean(item.stimulusBody.trim()) &&
         (isBoxStimulusFormat(item.questionFormat) || !item.isConstructedResponse));
 
     if (shouldRenderBox) {
       appendStimulusBox(item.stimulusTitle, item.stimulusBody);
     } else if (item.stimulusBody.trim()) {
-      const subLines = item.stimulusBody
-        .split(/\r?\n/)
+      const subLines = formatStimulusLinesForHwpx(item.stimulusBody)
         .map((l) => l.trim())
         .filter(Boolean);
       for (const sl of subLines) {
@@ -2077,6 +2135,21 @@ export async function buildAnswerKeyHwpx(
     if (it.explanation.trim()) {
       ansLines.push(`\n[해설] ${it.explanation.trim()}`);
     }
+    if (Array.isArray(it.subQuestions) && it.subQuestions.length > 0) {
+      ansLines.push('\n[복합 소문항 정답 · 채점 기준]');
+      it.subQuestions.forEach((sq) => {
+        const sqAns =
+          sq.format === 'mcq_5'
+            ? `${sq.correctChoice || 1}번 (${CIRCLED_NUMS[(sq.correctChoice || 1) - 1] || ''})`
+            : sq.format === 'ib_mcq_3'
+            ? `${IB_CHOICE_CODES[(sq.correctChoice || 1) - 1] || sq.correctChoice || 1}`
+            : sq.modelAnswer || '-';
+        ansLines.push(`  (${sq.subNo}) [${sq.totalMarks || 2}점] ${sqAns}`);
+        if (sq.explanation?.trim()) {
+          ansLines.push(`      해설: ${sq.explanation.trim()}`);
+        }
+      });
+    }
 
     setCellSimpleText(t.cell(2, 0), sec, ansLines.join('\n'), {
       charPrId: st.charBodySmall,
@@ -2146,7 +2219,16 @@ export async function buildFullPackageZip(
   }
 
   // 오디오 Blob 제외한 순수 JSON 백업 포함 (추후 재편집용)
-  const serializableItems = items.map(({ audioBlob: _b, audioUrl: _u, ...rest }) => rest);
+  const serializableItems = items.map(
+    ({
+      audioBlob: _b,
+      audioUrl: _u,
+      audioChimeBlob: _cb,
+      audioIntroBlob: _ib,
+      audioMainBlob: _mb,
+      ...rest
+    }) => rest
+  );
   zip.file(
     `project_${baseName}.json`,
     JSON.stringify({ version: '1.0', params, items: serializableItems }, null, 2)
