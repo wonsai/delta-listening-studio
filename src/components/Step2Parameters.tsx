@@ -520,16 +520,16 @@ export const Step2Parameters: React.FC<Step2Props> = ({
             <h1 className="text-2xl font-extrabold text-[#09396A]">
               {setupMode === 'simple'
                 ? params.mode === 'ib'
-                  ? 'IB형 문항 유형과 핵심 조건을 선택하세요'
-                  : '수능 영어 듣기 유형(1~17번)과 핵심 조건을 선택하세요'
+                  ? '[A·B형] 듣기 확장·통합형 문항과 핵심 조건을 선택하세요'
+                  : '[C형] 듣기 단일 문항(EBS·수능 통합)과 핵심 조건을 선택하세요'
                 : '성취기준 · 어휘 수준 · 문항별 세부 조건을 조정하세요'}
             </h1>
             <p className="text-sm text-slate-600 mt-1">
               현재 선택:{' '}
               <span className="font-bold text-[#09396A]">
                 {params.mode === 'ib'
-                  ? 'IB형(IB Paper 2 · 서답/선택형)'
-                  : '기존형(수능 영어 듣기 1~17번 · 5지선다)'}
+                  ? '워크숍 [A·B형] (확장·통합 서답/선택형)'
+                  : '워크숍 [C형] (단일 문항 · EBS·수능 통합 5지선다)'}
               </span>{' '}
               ·{' '}
               <span className="font-bold text-slate-800">
@@ -601,8 +601,8 @@ export const Step2Parameters: React.FC<Step2Props> = ({
                 <Wand2 className="w-5 h-5 text-[#357DC7]" />
                 <h2 className="text-base font-extrabold text-slate-900">
                   {params.mode === 'ib'
-                    ? 'IB형 원클릭 추천 세트'
-                    : '수능 영어 듣기 원클릭 추천 세트'}
+                    ? '[A·B형] 확장·통합 원클릭 추천 세트'
+                    : '[C형] 단일 문항(EBS·수능) 원클릭 추천 세트'}
                 </h2>
               </div>
               <span className="text-[11px] font-bold text-[#357DC7] bg-[#EAF2FB] px-2.5 py-1 rounded-full">
@@ -1564,9 +1564,9 @@ export const Step2Parameters: React.FC<Step2Props> = ({
             <div className="p-3.5 rounded-xl bg-[#F4F8FD] border border-blue-200/80 text-xs text-slate-700 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <span className="font-extrabold text-[#09396A]">
-                  [수능 영어 듣기 유형 연동]
+                  [C형 단일 문항(EBS·수능 통합) 연동]
                 </span>{' '}
-                기존 영어듣기 모드에서는 위 <b>1번 섹션</b>에서 설정한 수능 듣기 유형(
+                [C형] 듣기 단일 문항 모드에서는 위 <b>1번 섹션</b>에서 설정한 EBS·수능 통합 듣기 유형(
                 {params.stdTypeMode === 'counts'
                   ? `개수 지정 ${stdAllocated}/${params.itemCount}문항`
                   : params.selectedSkills.length > 0

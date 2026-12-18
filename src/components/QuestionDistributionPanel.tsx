@@ -280,14 +280,14 @@ export const QuestionDistributionPanel: React.FC<QuestionDistributionPanelProps>
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-slate-800 text-white">
-                수능 1~17번 연계
+                워크숍 [C형] · EBS·수능 통합
               </span>
               <h3 className="text-sm font-extrabold text-slate-900">
-                기존형(수능 연계) 문항 유형 배분 방식 ({params.itemCount}문항 연동 · 5지선다)
+                [C형] 듣기 단일 문항형 배분 방식 ({params.itemCount}문항 연동 · 5지선다)
               </h3>
             </div>
             <p className="text-[11px] text-slate-500 mt-1">
-              대학수학능력시험 영어 듣기 공식 4대 영역(대의 파악 · 세부 정보 · 간접 말하기 · 복합 이해)에 맞춰 배분하며, 출제 시 수능 번호순(1번→17번)으로 자동 정렬됩니다.
+              EBS 영어듣기 · 시도교육청 · 수능 4대 영역(대의 파악 · 세부 정보 · 간접 말하기 · 복합 이해)에 맞춰 배분하며, 출제 시 표준 문항 순서(1번→17번)로 자동 정렬됩니다.
             </p>
           </div>
 
@@ -301,7 +301,7 @@ export const QuestionDistributionPanel: React.FC<QuestionDistributionPanelProps>
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              ✨ 수능 자동 균형
+              ✨ C형 자동 균형
             </button>
             <button
               type="button"

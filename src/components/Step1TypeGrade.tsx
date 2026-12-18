@@ -203,24 +203,24 @@ export const Step1TypeGrade: React.FC<Step1Props> = ({
 
             <div className="mt-4">
               <div className="inline-block px-2 py-0.5 rounded text-[11px] font-bold bg-blue-100 text-[#09396A] mb-1.5">
-                IB DP English B Paper 2 기출 유형 반영
+                현장지원단 워크숍 [A형·B형] · IB 연계
               </div>
               <h2 className="text-lg font-extrabold text-slate-900">
-                IB형 영어듣기 평가 (IB · 서답형/선택형)
+                [A형·B형] 듣기 확장 · 통합 서답형
               </h2>
               <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
-                실제 <b>IB DP English B Paper 2 Listening 기출 6유형</b>(3지선다 A~C, 3단어 이내 빈칸 완성, 참인 진술 복수 선택, 영어 단답형, 화자·관점 매칭표, 정보·문장 연결 매칭)과 <b>IB 확장 사고력 서답 3유형</b>(T/F+근거, 순서 배열, 우리말 서술)을 설계합니다.
+                하나의 대화·담화에 세부 정보·추론·서답형을 연계하는 <b>[A형] 듣기 확장 문항형</b>과 말하기·쓰기 산출물로 확장하는 <b>[B형] 듣기-쓰기(말하기) 통합형</b>(3지선다, 빈칸 완성, 다중 선택, 단답형, 화자·정보 매칭, T/F+근거, 순서 배열, 우리말 서술)을 설계합니다.
               </p>
             </div>
 
             <ul className="mt-4 pt-3 border-t border-slate-200/80 space-y-1.5 text-xs text-slate-700">
               <li className="flex items-center gap-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#357DC7]" />
-                IB Paper 2 기출 6유형 + IB 확장 사고력 서답 3유형
+                [A형] 단일 지문 다문항 연계형 + [B형] 이해-표현 통합형 (9종 유형)
               </li>
               <li className="flex items-center gap-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#357DC7]" />
-                10대 수행지시어 및 IB Markscheme(Accept / Do not accept · 부분점수) 자동 생성
+                10대 수행지시어 및 서답형 세부 채점 기준표(모범답안·부분점수) 자동 생성
               </li>
             </ul>
           </button>
@@ -249,20 +249,20 @@ export const Step1TypeGrade: React.FC<Step1Props> = ({
 
             <div className="mt-4">
               <div className="inline-block px-2 py-0.5 rounded text-[11px] font-bold bg-slate-200 text-slate-700 mb-1.5">
-                대학수학능력시험(수능) 영어 듣기 1~17번 표준
+                현장지원단 워크숍 [C형] · EBS·시도·수능 통합
               </div>
               <h2 className="text-lg font-extrabold text-slate-900">
-                기존 영어듣기 유형 (수능 영어 듣기 · 5지선다)
+                [C형] 듣기 단일 문항형 (EBS · 수능 통합)
               </h2>
               <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
-                <b>수능 영어 듣기 1~17번 공식 유형</b>(목적·의견·요지·할 일·금액·이유·언급안됨·내용불일치·도표·짧은/긴 대화 응답·상황 설명·복합 담화)을 선택하거나 문항별 개수를 지정해 5지선다 객관식으로 출제합니다.
+                <b>EBS 영어듣기 · 시도교육청 듣기능력평가 · 수능 영어듣기(1~17번)</b>를 통합한 1지문 1문항 중심의 [C형] 단일 문항형입니다. 목적·의견·요지·할 일·금액·이유·언급안됨·내용불일치·도표·대화 응답·상황 설명·복합 담화 유형을 선택하거나 개수를 지정해 출제합니다.
               </p>
             </div>
 
             <ul className="mt-4 pt-3 border-t border-slate-200/80 space-y-1.5 text-xs text-slate-700">
               <li className="flex items-center gap-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-slate-500" />
-                수능 1~17번 문항 번호별 유형 선택 및 개수 지정 배분 지원
+                EBS · 시도교육청 · 수능 통합 17개 문항 유형 선택 및 개수 지정 배분
               </li>
               <li className="flex items-center gap-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-slate-500" />

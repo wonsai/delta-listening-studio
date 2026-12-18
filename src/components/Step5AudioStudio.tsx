@@ -159,6 +159,13 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
   // 타임라인 실시간 재생 상태
   const [isPlayingTimeline, setIsPlayingTimeline] = useState(false);
   const [playheadSec, setPlayheadSec] = useState(0);
+  const [hoverCursor, setHoverCursor] = useState<{ xPx: number; sec: number } | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    nodeId: string;
+  } | null>(null);
+  const timelineCanvasRef = useRef<HTMLDivElement | null>(null);
   const playbackCtxRef = useRef<AudioContext | null>(null);
   const playbackRafRef = useRef<number | null>(null);
   const playbackStartWallRef = useRef<number>(0);
@@ -513,6 +520,135 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
       playbackCtxRef.current = null;
     }
     setIsPlayingTimeline(false);
+  };
+
+  // 타임라인 X 픽셀 좌표를 초(sec)로 역변환 (마우스 커서 위치 탐색용)
+  const xPxToSec = (xPx: number): number => {
+    let accX = 0;
+    for (const n of timelineLayout.nodes) {
+      if (xPx <= accX + n.clipWidthPx) {
+        const ratio = Math.max(0, Math.min(1, (xPx - accX) / Math.max(1, n.clipWidthPx)));
+        return n.startSec + ratio * n.effectiveDurationSec;
+      }
+      accX += n.clipWidthPx;
+      if (n.gapWidthPx > 0 && xPx <= accX + n.gapWidthPx) {
+        const ratio = Math.max(0, Math.min(1, (xPx - accX) / Math.max(1, n.gapWidthPx)));
+        return n.endSec + ratio * n.gapAfterSec;
+      }
+      accX += n.gapWidthPx;
+    }
+    return timelineLayout.totalSec;
+  };
+
+  // 스페이스바 재생/정지 및 컨텍스트 메뉴 닫기 단축키
+  const spaceStateRef = useRef({
+    isPlaying: false,
+    playheadSec: 0,
+    nodes: timelineLayout.nodes,
+  });
+  spaceStateRef.current = {
+    isPlaying: isPlayingTimeline,
+    playheadSec,
+    nodes: timelineLayout.nodes,
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'Escape') {
+        setContextMenu(null);
+        return;
+      }
+      if (e.code !== 'Space') return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      e.preventDefault();
+      if (spaceStateRef.current.isPlaying) {
+        stopTimelinePlayback();
+      } else {
+        handlePlayNodes(spaceStateRef.current.nodes, spaceStateRef.current.playheadSec, false);
+      }
+    };
+
+    const closeMenu = () => setContextMenu(null);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('click', closeMenu);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('click', closeMenu);
+    };
+  }, []);
+
+  // 우클릭 컨텍스트 메뉴용: 특정 문항 앞에 차임벨 즉시 삽입
+  const handleInsertChimeForItem = (item: ListeningItem) => {
+    const chimeBlob = createStandaloneChimeBlob();
+    setHiddenPartIds((prev) => {
+      const next = new Set(prev);
+      next.delete(`${item.id}::chime`);
+      return next;
+    });
+    onUpdateItemAudio(item.id, {
+      audioUrl: item.audioUrl || URL.createObjectURL(item.audioBlob || chimeBlob),
+      audioBlob: item.audioBlob || chimeBlob,
+      audioExt: item.audioExt || '.mp3',
+      audioSizeBytes: item.audioSizeBytes || chimeBlob.size,
+      audioEngineLabel: item.audioEngineLabel || '차임벨 추가',
+      audioChimeBlob: chimeBlob,
+      audioIntroBlob: item.audioIntroBlob,
+      audioMainBlob: item.audioMainBlob ?? item.audioBlob,
+    });
+    onSetCombinedAudio(null);
+  };
+
+  // 우클릭 컨텍스트 메뉴용: 특정 문항 앞에 문항번호·발문 안내 음성 삽입
+  const handleInsertIntroForItem = async (item: ListeningItem) => {
+    if (!apiKey.trim()) {
+      setErrorMessage('문항번호·발문 한국어 안내 멘트를 생성하려면 상단 [API 키 설정]에 Gemini API 키를 입력해 주세요.');
+      return;
+    }
+    setErrorMessage('');
+    setSynthesizingId(item.id);
+    setProgressText(`${item.itemNo}번 문항 번호·발문 안내 음성 생성 중...`);
+    try {
+      const res = await synthesizeItemMp3(
+        {
+          ...item,
+          transcript: `N: ${item.itemNo}번. ${item.questionPrompt || '다음을 듣고 물음에 답하시오.'}`,
+        },
+        { ...ttsConfig, engine: 'gemini', includeChime: false, includeKoreanIntro: false },
+        apiKey
+      );
+      setHiddenPartIds((prev) => {
+        const next = new Set(prev);
+        next.delete(`${item.id}::intro`);
+        return next;
+      });
+      onUpdateItemAudio(item.id, {
+        audioUrl: item.audioUrl || URL.createObjectURL(item.audioBlob || res.mainBlob),
+        audioBlob: item.audioBlob || res.mainBlob,
+        audioExt: item.audioExt || '.mp3',
+        audioSizeBytes: item.audioSizeBytes || res.mainBlob.size,
+        audioEngineLabel: item.audioEngineLabel || 'Gemini 원어민 TTS',
+        audioChimeBlob: item.audioChimeBlob,
+        audioIntroBlob: res.mainBlob,
+        audioMainBlob: item.audioMainBlob ?? item.audioBlob,
+      });
+      onSetCombinedAudio(null);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : '문항 안내 음성 생성 중 오류가 발생했습니다.'
+      );
+    } finally {
+      setSynthesizingId(null);
+      setProgressText('');
+    }
   };
 
   // 타임라인 전체 또는 특정 클립만 Web Audio API로 정밀 미리듣기 (Trim + Gain + Repeat + Cue 반영)
@@ -1330,15 +1466,35 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
         ) : (
           <div className="overflow-x-auto px-4 sm:px-5 py-4">
             <div
+              ref={timelineCanvasRef}
               className="relative select-none"
               style={{ minWidth: `${Math.max(640, totalTimelineWidthPx + 32)}px` }}
+              onMouseMove={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                const xPx = Math.max(0, e.clientX - rect.left);
+                setHoverCursor({ xPx, sec: xPxToSec(xPx) });
+              }}
+              onMouseLeave={() => setHoverCursor(null)}
             >
-              {/* 시간 눈금자 (클릭하여 시크) */}
-              <div className="relative h-6 border-b border-slate-800 mb-3 text-[10px] font-mono text-slate-400">
+              {/* 시간 눈금자 (클릭 시 해당 커서 위치부터 즉시 재생) */}
+              <div
+                onClick={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const xPx = Math.max(0, e.clientX - rect.left);
+                  const targetSec = xPxToSec(xPx);
+                  setPlayheadSec(targetSec);
+                  stopTimelinePlayback();
+                  setTimeout(() => {
+                    handlePlayNodes(timelineLayout.nodes, targetSec, false);
+                  }, 10);
+                }}
+                title="클릭한 시간 위치부터 바로 재생합니다 (Space: 재생/정지)"
+                className="relative h-7 border-b border-slate-800 mb-3 text-[10px] font-mono text-slate-400 cursor-pointer hover:bg-slate-900/60 rounded-t"
+              >
                 {rulerTicks.map((t) => (
                   <div
                     key={t}
-                    className="absolute top-0 flex flex-col items-start"
+                    className="absolute top-0 flex flex-col items-start pointer-events-none"
                     style={{ left: `${t * pxPerSec}px` }}
                   >
                     <div className="h-2 w-px bg-slate-600" />
@@ -1348,6 +1504,18 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                   </div>
                 ))}
               </div>
+
+              {/* 마우스 호버 커서 가이드선 */}
+              {hoverCursor && (
+                <div
+                  className="pointer-events-none absolute top-0 bottom-0 z-10 w-px border-l border-dashed border-cyan-400/70"
+                  style={{ left: `${hoverCursor.xPx}px` }}
+                >
+                  <span className="absolute -top-0.5 left-1 px-1 py-0.5 rounded bg-cyan-950/90 border border-cyan-500/40 text-[9px] font-mono text-cyan-200 whitespace-nowrap">
+                    {formatTimePrecise(hoverCursor.sec)}
+                  </span>
+                </div>
+              )}
 
               {/* 재생 헤드 */}
               {(isPlayingTimeline || playheadSec > 0) && (
@@ -1377,6 +1545,16 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                       <div
                         draggable
                         onClick={() => setSelectedClipId(node.id)}
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setSelectedClipId(node.id);
+                          setContextMenu({
+                            x: e.clientX,
+                            y: e.clientY,
+                            nodeId: node.id,
+                          });
+                        }}
                         onDragStart={() => setDraggedClipId(node.id)}
                         onDragOver={(e) => {
                           e.preventDefault();
@@ -2127,6 +2305,120 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
           );
         })}
       </section>
+
+      {/* 오디오 클립 우클릭 컨텍스트 메뉴 */}
+      {contextMenu && (() => {
+        const ctxNode = timelineLayout.nodes.find((n) => n.id === contextMenu.nodeId);
+        if (!ctxNode) return null;
+        return (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              left: Math.min(contextMenu.x, window.innerWidth - 240),
+              top: Math.min(contextMenu.y, window.innerHeight - 280),
+            }}
+            className="fixed z-50 w-56 rounded-xl bg-slate-900 text-slate-100 border border-slate-700 shadow-2xl py-1.5 text-xs"
+          >
+            <div className="px-3 py-1.5 border-b border-slate-800 text-[10px] font-bold text-slate-400 flex items-center justify-between">
+              <span>{ctxNode.label} · {ctxNode.subLabel}</span>
+              <span className="font-mono text-cyan-300">{ctxNode.effectiveDurationSec.toFixed(1)}s</span>
+            </div>
+
+            {ctxNode.audioBlob && (
+              <button
+                type="button"
+                onClick={() => {
+                  setContextMenu(null);
+                  setPlayheadSec(ctxNode.startSec);
+                  stopTimelinePlayback();
+                  setTimeout(() => handlePlayNodes(timelineLayout.nodes, ctxNode.startSec, false), 10);
+                }}
+                className="w-full px-3 py-2 text-left hover:bg-slate-800 flex items-center gap-2 font-semibold"
+              >
+                <Play className="w-3.5 h-3.5 text-emerald-400" />
+                이 클립부터 재생
+              </button>
+            )}
+
+            {ctxNode.item && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setContextMenu(null);
+                    handleInsertChimeForItem(ctxNode.item!);
+                  }}
+                  className="w-full px-3 py-2 text-left hover:bg-slate-800 flex items-center gap-2 font-semibold"
+                >
+                  <Bell className="w-3.5 h-3.5 text-amber-400" />
+                  차임벨 넣기 (앞에 삽입)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setContextMenu(null);
+                    handleInsertIntroForItem(ctxNode.item!);
+                  }}
+                  className="w-full px-3 py-2 text-left hover:bg-slate-800 flex items-center gap-2 font-semibold"
+                >
+                  <Mic2 className="w-3.5 h-3.5 text-violet-400" />
+                  문항번호·발문 안내 넣기
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setContextMenu(null);
+                    updateEditState(ctxNode.id, {
+                      repeatCount: ctxNode.repeatCount === 2 ? 1 : 2,
+                    });
+                  }}
+                  className="w-full px-3 py-2 text-left hover:bg-slate-800 flex items-center gap-2 font-semibold"
+                >
+                  <Repeat className="w-3.5 h-3.5 text-cyan-400" />
+                  {ctxNode.repeatCount === 2 ? '1회 듣기로 변경 (×1)' : '2회 반복으로 변경 (×2)'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setContextMenu(null);
+                    handleSynthesizeOne(ctxNode.item!);
+                  }}
+                  className="w-full px-3 py-2 text-left hover:bg-slate-800 flex items-center gap-2 font-semibold"
+                >
+                  <RefreshCw className="w-3.5 h-3.5 text-sky-400" />
+                  음원 다시 생성
+                </button>
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setContextMenu(null);
+                setSelectedClipId(ctxNode.id);
+              }}
+              className="w-full px-3 py-2 text-left hover:bg-slate-800 flex items-center gap-2 font-semibold border-t border-slate-800 mt-1"
+            >
+              <Scissors className="w-3.5 h-3.5 text-amber-300" />
+              앞뒤 자르기 · 음량 편집
+            </button>
+
+            {ctxNode.kind !== 'item' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setContextMenu(null);
+                  handleRemoveCustomClip(ctxNode.id);
+                }}
+                className="w-full px-3 py-2 text-left hover:bg-rose-950/60 text-rose-300 flex items-center gap-2 font-semibold"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                타임라인에서 삭제
+              </button>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 };

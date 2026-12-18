@@ -32,7 +32,7 @@ interface HeaderProps {
 }
 
 const STEPS = [
-  { num: 1, title: '평가 유형 · 학년 선택', shortTitle: '유형·학년', sub: 'IB형 / 수능 객관식' },
+  { num: 1, title: '평가 유형 · 학년 선택', shortTitle: '유형·학년', sub: 'A·B 확장/통합 / C 단일형' },
   { num: 2, title: '출제 파라미터 설정', shortTitle: '파라미터', sub: '성취기준 · 어휘 · 지시어' },
   { num: 3, title: 'AI 출제 · 문항 편집', shortTitle: '문항 편집', sub: '원안 서식 인라인 수정' },
   { num: 4, title: 'HWPX 시험지 만들기', shortTitle: 'HWPX 출력', sub: '원안 양식 · 채점기준' },

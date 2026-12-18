@@ -221,7 +221,7 @@ export const Step4HwpxExport: React.FC<Step4HwpxExportProps> = ({
                     : 'bg-slate-100 text-slate-700'
                 }`}
               >
-                {params.mode === 'ib' ? 'IB형 (서답·사고력)' : '기존 100% 객관식'}
+                {params.mode === 'ib' ? '[A·B형] 확장·통합 서답형' : '[C형] 단일 문항 (EBS·수능)'}
               </span>
               <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
                 4단계 · HWPX 시험지 만들기
