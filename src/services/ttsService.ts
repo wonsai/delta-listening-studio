@@ -581,22 +581,82 @@ export async function synthesizeItemMp3(
   }
 }
 
-export interface TimelineAudioEntry {
-  item: ListeningItem;
+export interface TimelineAudioClipEntry {
+  label: string;
+  audioBlob: Blob;
   gapAfterSec: number;
+  trimStartSec?: number;
+  trimEndSec?: number;
+  gain?: number;
+  repeatCount?: 1 | 2;
+  repeatGapSec?: number;
 }
 
 export interface DecodedAudioMetrics {
   durationSec: number;
   peaks: number[];
+  rms: number;
 }
 
 /**
- * 오디오 Blob을 디코딩하여 정확한 재생 시간(초)과 타임라인 파형용 정규화 피크 배열을 반환합니다.
+ * 대기 시간 종료 알림음(Beep 또는 짧은 차임벨) PCM을 생성합니다.
+ */
+export function createGapCuePcm(
+  sampleRate: number,
+  cueType: 'beep' | 'chime'
+): Float32Array {
+  if (cueType === 'chime') {
+    const notes = [
+      { freq: 659.25, start: 0.0, dur: 0.25 },
+      { freq: 783.99, start: 0.16, dur: 0.35 },
+    ];
+    const len = Math.floor(sampleRate * 0.65);
+    const out = new Float32Array(len);
+    for (const n of notes) {
+      const startIdx = Math.floor(n.start * sampleRate);
+      const durSamples = Math.floor(n.dur * sampleRate);
+      for (let i = 0; i < durSamples && startIdx + i < len; i++) {
+        const t = i / sampleRate;
+        const attack = Math.min(1, i / (0.01 * sampleRate));
+        const decay = Math.exp(-5.0 * (t / n.dur));
+        out[startIdx + i] += Math.sin(2 * Math.PI * n.freq * t) * attack * decay * 0.22;
+      }
+    }
+    return out;
+  }
+
+  // 깔끔한 880Hz 비프음 (0.28초)
+  const dur = 0.28;
+  const len = Math.floor(sampleRate * dur);
+  const out = new Float32Array(len);
+  for (let i = 0; i < len; i++) {
+    const t = i / sampleRate;
+    const attack = Math.min(1, i / (0.012 * sampleRate));
+    const release = Math.min(1, (len - i) / (0.025 * sampleRate));
+    out[i] = Math.sin(2 * Math.PI * 880 * t) * attack * release * 0.2;
+  }
+  return out;
+}
+
+/**
+ * API 호출 없이 즉시 사용할 수 있는 듣기평가 차임벨 MP3 Blob을 생성합니다.
+ */
+export function createStandaloneChimeBlob(): Blob {
+  const sr = 48000;
+  const chime = createExamChimePcm(sr);
+  try {
+    return encodeMp3From48k(chime, 64);
+  } catch {
+    return encodeWavFallback(chime, sr);
+  }
+}
+
+/**
+ * 오디오 Blob을 디코딩하여 재생 시간(초), 파형 피크 배열, RMS 음량을 반환합니다.
  */
 export async function decodeAudioMetrics(
   blob: Blob,
-  barCount = 48
+  barCount = 64
 ): Promise<DecodedAudioMetrics> {
   const audioCtx = new AudioContext();
   try {
@@ -607,6 +667,8 @@ export async function decodeAudioMetrics(
     const blockSize = Math.max(1, Math.floor(totalSamples / barCount));
     const rawPeaks: number[] = [];
     let globalMax = 0.001;
+    let sumSq = 0;
+    let rmsCount = 0;
 
     for (let b = 0; b < barCount; b++) {
       const start = b * blockSize;
@@ -614,17 +676,22 @@ export async function decodeAudioMetrics(
       let maxVal = 0;
       const stride = Math.max(1, Math.floor((end - start) / 64));
       for (let i = start; i < end; i += stride) {
-        const v = Math.abs(ch0[i]);
+        const s = ch0[i];
+        const v = Math.abs(s);
         if (v > maxVal) maxVal = v;
+        sumSq += s * s;
+        rmsCount++;
       }
       if (maxVal > globalMax) globalMax = maxVal;
       rawPeaks.push(maxVal);
     }
 
     const peaks = rawPeaks.map((v) => Math.max(0.08, Math.min(1, v / globalMax)));
+    const rms = rmsCount > 0 ? Math.sqrt(sumSq / rmsCount) : 0.1;
     return {
       durationSec: decoded.duration,
       peaks,
+      rms,
     };
   } finally {
     await audioCtx.close().catch(() => {});
@@ -632,25 +699,26 @@ export async function decodeAudioMetrics(
 }
 
 /**
- * 타임라인 순서와 문항별 풀이 대기 간격(무음) 설정에 따라 하나의 합본 MP3로 병합합니다.
+ * 타임라인 순서, 클립별 트리밍·음량·반복(1~2회), 대기 종료 알림음 설정에 따라 합본 MP3를 생성합니다.
  */
 export async function buildTimelineExamMp3(
-  entries: TimelineAudioEntry[],
-  onProgress?: (msg: string) => void
+  entries: TimelineAudioClipEntry[],
+  onProgress?: (msg: string) => void,
+  options?: { gapEndCue?: 'none' | 'beep' | 'chime' }
 ): Promise<Blob> {
-  const readyEntries = entries.filter((e) => e.item.audioBlob);
-  if (readyEntries.length === 0) {
-    throw new Error('먼저 문항별 음원을 1개 이상 생성해 주세요.');
+  if (entries.length === 0) {
+    throw new Error('먼저 타임라인에 음원을 1개 이상 추가해 주세요.');
   }
 
   const audioCtx = new AudioContext({ sampleRate: 48000 });
   const segments48k: Float32Array[] = [];
+  const gapEndCue = options?.gapEndCue ?? 'none';
 
   try {
-    for (let i = 0; i < readyEntries.length; i++) {
-      const { item: it, gapAfterSec } = readyEntries[i];
-      onProgress?.(`${it.itemNo}번 음원 디코딩 및 병합 준비 중 (${i + 1}/${readyEntries.length})...`);
-      const arrBuf = await it.audioBlob!.arrayBuffer();
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
+      onProgress?.(`${entry.label} 디코딩 및 편집 반영 중 (${i + 1}/${entries.length})...`);
+      const arrBuf = await entry.audioBlob.arrayBuffer();
       const decoded = await audioCtx.decodeAudioData(arrBuf.slice(0));
       const ch0 = decoded.getChannelData(0);
       let mono: Float32Array;
@@ -664,15 +732,56 @@ export async function buildTimelineExamMp3(
         mono = new Float32Array(ch0);
       }
 
-      const pcm48 =
+      const pcm48Full =
         decoded.sampleRate === 48000
           ? mono
           : await resamplePcmTo48k(mono, decoded.sampleRate, 1.0);
 
-      segments48k.push(pcm48);
+      // 앞/뒤 트리밍 적용
+      const startSample = Math.max(
+        0,
+        Math.min(pcm48Full.length - 1, Math.round((entry.trimStartSec ?? 0) * 48000))
+      );
+      const endSample =
+        entry.trimEndSec !== undefined
+          ? Math.max(startSample + 1, Math.min(pcm48Full.length, Math.round(entry.trimEndSec * 48000)))
+          : pcm48Full.length;
 
-      if (i < readyEntries.length - 1 && gapAfterSec > 0) {
-        segments48k.push(new Float32Array(Math.round(48000 * gapAfterSec)));
+      const sliced = pcm48Full.slice(startSample, endSample);
+
+      // 볼륨 게인 및 소프트 리미팅 적용
+      const gain = entry.gain ?? 1.0;
+      if (Math.abs(gain - 1.0) > 0.01) {
+        for (let s = 0; s < sliced.length; s++) {
+          const val = sliced[s] * gain;
+          sliced[s] = val > 0.98 ? 0.98 : val < -0.98 ? -0.98 : val;
+        }
+      }
+
+      // 1회 또는 2회 반복 삽입
+      const repeatCount = entry.repeatCount ?? 1;
+      const repeatGapSec = entry.repeatGapSec ?? 2.0;
+      segments48k.push(sliced);
+      if (repeatCount === 2) {
+        if (repeatGapSec > 0) {
+          segments48k.push(new Float32Array(Math.round(48000 * repeatGapSec)));
+        }
+        segments48k.push(sliced);
+      }
+
+      // 문항 간 풀이 대기 간격 + 대기 종료 알림음 (다음 클립 시작 1.5초 전)
+      const gapSec = entry.gapAfterSec;
+      if (i < entries.length - 1 && gapSec > 0) {
+        if (gapEndCue !== 'none' && gapSec >= 2.5) {
+          const cuePcm = createGapCuePcm(48000, gapEndCue);
+          const leadSamples = Math.max(0, Math.round(48000 * (gapSec - 1.5)) - cuePcm.length);
+          const tailSamples = Math.max(0, Math.round(48000 * gapSec) - leadSamples - cuePcm.length);
+          if (leadSamples > 0) segments48k.push(new Float32Array(leadSamples));
+          segments48k.push(cuePcm);
+          if (tailSamples > 0) segments48k.push(new Float32Array(tailSamples));
+        } else {
+          segments48k.push(new Float32Array(Math.round(48000 * gapSec)));
+        }
       }
     }
   } finally {
@@ -699,8 +808,16 @@ export async function buildCombinedExamMp3(
   gapSeconds = 8,
   onProgress?: (msg: string) => void
 ): Promise<Blob> {
+  const ready = items.filter((it) => it.audioBlob);
+  if (ready.length === 0) {
+    throw new Error('먼저 문항별 음원을 1개 이상 생성해 주세요.');
+  }
   return buildTimelineExamMp3(
-    items.map((item) => ({ item, gapAfterSec: gapSeconds })),
+    ready.map((item) => ({
+      label: `${item.itemNo}번 문항`,
+      audioBlob: item.audioBlob!,
+      gapAfterSec: gapSeconds,
+    })),
     onProgress
   );
 }
