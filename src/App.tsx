@@ -150,7 +150,7 @@ export const App: React.FC = () => {
     speed: 1.0,
     pauseLine: 0.45,
     pausePara: 0.9,
-    includeChime: true,
+    includeChime: false,
     includeKoreanIntro: false,
     gapBetweenItemsSec: 10,
     geminiVoices: {
@@ -303,6 +303,9 @@ export const App: React.FC = () => {
       audioExt: '.mp3' | '.wav';
       audioSizeBytes: number;
       audioEngineLabel: string;
+      audioChimeBlob?: Blob;
+      audioIntroBlob?: Blob;
+      audioMainBlob?: Blob;
     }
   ) => {
     setItems((prev) =>

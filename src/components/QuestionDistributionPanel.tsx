@@ -674,9 +674,11 @@ export const QuestionDistributionPanel: React.FC<QuestionDistributionPanelProps>
           >
             {title}
           </span>
-          <span className="hidden sm:inline text-[11px] text-slate-400">
-            · {subtitle}
-          </span>
+          {subtitle && (
+            <span className="hidden sm:inline text-[11px] text-slate-400">
+              · {subtitle}
+            </span>
+          )}
         </div>
       </div>
 
@@ -954,7 +956,7 @@ export const QuestionDistributionPanel: React.FC<QuestionDistributionPanelProps>
       {/* 그룹 1: IB DP English B Paper 2 공식 기출 유형 (6종) */}
       {renderIbFormatGroup(
         'IB DP English B Paper 2 공식 기출 유형 (6종)',
-        '실제 IB Listening 기출 지시문 및 Accept/Reject Markscheme 기준 적용',
+        '',
         'navy',
         ibPaper2Formats
       )}

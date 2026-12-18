@@ -407,15 +407,49 @@ async function callGeminiSingleOrDualTts(
   throw new Error(`Gemini 원어민 TTS 호출 실패 [${FIXED_GEMINI_TTS_MODEL}]: ${errMsg}`);
 }
 
+function concatPcmChunks(chunks: Float32Array[]): Float32Array {
+  const totalLen = chunks.reduce((acc, c) => acc + c.length, 0);
+  const out = new Float32Array(totalLen);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.length;
+  }
+  return out;
+}
+
+async function encodePcm48kBlob(
+  pcm: Float32Array,
+  sourceSr: number,
+  speed: number
+): Promise<{ blob: Blob; ext: '.mp3' | '.wav' }> {
+  const pcm48k = await resamplePcmTo48k(pcm, sourceSr, speed);
+  try {
+    return { blob: encodeMp3From48k(pcm48k, 64), ext: '.mp3' };
+  } catch {
+    return { blob: encodeWavFallback(pcm48k, 48000), ext: '.wav' };
+  }
+}
+
+export interface SynthesizedItemResult {
+  blob: Blob;
+  ext: '.mp3' | '.wav';
+  engineLabel: string;
+  chimeBlob?: Blob;
+  introBlob?: Blob;
+  mainBlob: Blob;
+}
+
 /**
  * 단일 문항의 대본을 원어민 음성 MP3 Blob으로 합성합니다.
+ * 차임벨(chimeBlob) · 문항번호 안내(introBlob) · 순수 지문(mainBlob)을 분리하여 함께 반환합니다.
  */
 export async function synthesizeItemMp3(
   item: ListeningItem,
   config: TtsConfig,
   apiKey: string,
   onProgress?: (msg: string) => void
-): Promise<{ blob: Blob; ext: '.mp3' | '.wav'; engineLabel: string }> {
+): Promise<SynthesizedItemResult> {
   const segs: ScriptSegment[] = parseScript(
     item.transcript,
     config.pauseLine,
@@ -426,12 +460,12 @@ export async function synthesizeItemMp3(
     throw new Error(`${item.itemNo}번 문항의 듣기 대본이 비어 있습니다.`);
   }
 
-  const chunks24k: Float32Array[] = [];
   const sr = 24000;
-
-  if (config.includeChime) {
-    chunks24k.push(createExamChimePcm(sr));
-  }
+  const chimePcm: Float32Array | null = config.includeChime
+    ? createExamChimePcm(sr)
+    : null;
+  let introPcm: Float32Array | null = null;
+  const mainChunks: Float32Array[] = [];
 
   if (config.engine === 'gemini') {
     if (!apiKey.trim()) {
@@ -443,7 +477,7 @@ export async function synthesizeItemMp3(
     // 한국어 문항 번호 안내 멘트 옵션 (Gemini TTS는 한국어·영어 모두 자연스럽게 지원)
     if (config.includeKoreanIntro) {
       onProgress?.(`${item.itemNo}번 문항 안내 멘트 생성 중 (${FIXED_GEMINI_TTS_MODEL})...`);
-      const introPcm = await callGeminiSingleOrDualTts(
+      introPcm = await callGeminiSingleOrDualTts(
         apiKey,
         [
           {
@@ -453,8 +487,6 @@ export async function synthesizeItemMp3(
         ],
         [{ alias: 'Narrator', voiceName: config.geminiVoices.N || 'Kore' }]
       );
-      chunks24k.push(introPcm);
-      chunks24k.push(new Float32Array(Math.round(sr * 1.4)));
     }
 
     const voiceMap = assignVoices(segs, config.geminiVoices);
@@ -477,7 +509,7 @@ export async function synthesizeItemMp3(
         ],
         [{ alias: 'SpeakerA', voiceName: voiceMap[spk] || 'Kore' }]
       );
-      chunks24k.push(pcm);
+      mainChunks.push(pcm);
     } else if (uniqueSpeakers.length === 2) {
       onProgress?.(
         `${item.itemNo}번 문항 원어민 2인 대화 음성 생성 중 (${FIXED_GEMINI_TTS_MODEL})...`
@@ -496,9 +528,8 @@ export async function synthesizeItemMp3(
         { alias: 'SpeakerOne', voiceName: voiceMap[spk1] || 'Puck' },
         { alias: 'SpeakerTwo', voiceName: voiceMap[spk2] || 'Kore' },
       ]);
-      chunks24k.push(pcm);
+      mainChunks.push(pcm);
     } else {
-      // 화자가 3명 이상일 경우 발화별 생성 후 자연스러운 쉼으로 연결
       for (let i = 0; i < segs.length; i++) {
         const s = segs[i];
         onProgress?.(`${item.itemNo}번 문항 발화 생성 중 (${i + 1}/${segs.length})...`);
@@ -512,31 +543,44 @@ export async function synthesizeItemMp3(
           ],
           [{ alias: 'Speaker', voiceName: voiceMap[s.spk] || 'Kore' }]
         );
-        chunks24k.push(pcm);
+        mainChunks.push(pcm);
         if (s.pause > 0) {
-          chunks24k.push(new Float32Array(Math.round(sr * s.pause)));
+          mainChunks.push(new Float32Array(Math.round(sr * s.pause)));
         }
       }
     }
 
-    chunks24k.push(new Float32Array(Math.round(sr * 0.6)));
-    const totalLen = chunks24k.reduce((acc, c) => acc + c.length, 0);
-    const merged24k = new Float32Array(totalLen);
-    let offset = 0;
-    for (const c of chunks24k) {
-      merged24k.set(c, offset);
-      offset += c.length;
-    }
+    mainChunks.push(new Float32Array(Math.round(sr * 0.6)));
+    const mainMerged = concatPcmChunks(mainChunks);
 
-    onProgress?.('48kHz 마스터링 및 MP3 인코딩 중...');
-    const pcm48k = await resamplePcmTo48k(merged24k, sr, config.speed);
-    try {
-      const mp3 = encodeMp3From48k(pcm48k, 64);
-      return { blob: mp3, ext: '.mp3', engineLabel: 'Gemini 원어민 TTS' };
-    } catch {
-      const wav = encodeWavFallback(pcm48k, 48000);
-      return { blob: wav, ext: '.wav', engineLabel: 'Gemini 원어민 TTS (WAV)' };
+    onProgress?.('48kHz 마스터링 및 파트별 MP3 인코딩 중...');
+    const mainEncoded = await encodePcm48kBlob(mainMerged, sr, config.speed);
+    const chimeEncoded = chimePcm ? await encodePcm48kBlob(chimePcm, sr, 1.0) : undefined;
+    const introEncoded = introPcm
+      ? await encodePcm48kBlob(introPcm, sr, config.speed)
+      : undefined;
+
+    const allChunks: Float32Array[] = [];
+    if (chimePcm) allChunks.push(chimePcm);
+    if (introPcm) {
+      allChunks.push(introPcm);
+      allChunks.push(new Float32Array(Math.round(sr * 1.4)));
     }
+    allChunks.push(mainMerged);
+    const fullEncoded =
+      chimePcm || introPcm
+        ? await encodePcm48kBlob(concatPcmChunks(allChunks), sr, config.speed)
+        : mainEncoded;
+
+    return {
+      blob: fullEncoded.blob,
+      ext: fullEncoded.ext,
+      engineLabel:
+        fullEncoded.ext === '.mp3' ? 'Gemini 원어민 TTS' : 'Gemini 원어민 TTS (WAV)',
+      chimeBlob: chimeEncoded?.blob,
+      introBlob: introEncoded?.blob,
+      mainBlob: mainEncoded.blob,
+    };
   } else {
     // 브라우저 무료 신경망 TTS (Kokoro-82M ONNX)
     const tts = await loadKokoroEngine(onProgress);
@@ -545,7 +589,6 @@ export async function synthesizeItemMp3(
 
     for (let i = 0; i < segs.length; i++) {
       const s = segs[i];
-      // Kokoro는 영어 전용이므로 한글만 있는 N: 줄은 건너뜀
       if (!/[A-Za-z]/.test(s.text)) continue;
       onProgress?.(`${item.itemNo}번 문항 원어민 음성 합성 중 (${i + 1}/${segs.length})...`);
       const out = await tts.generate(s.text, {
@@ -555,29 +598,50 @@ export async function synthesizeItemMp3(
       modelSr = out.sampling_rate || modelSr;
       const audioArr =
         out.audio instanceof Float32Array ? out.audio : Float32Array.from(out.audio);
-      chunks24k.push(audioArr);
+      mainChunks.push(audioArr);
       if (s.pause > 0) {
-        chunks24k.push(new Float32Array(Math.round(modelSr * s.pause)));
+        mainChunks.push(new Float32Array(Math.round(modelSr * s.pause)));
       }
     }
 
-    const totalLen = chunks24k.reduce((acc, c) => acc + c.length, 0);
-    const merged = new Float32Array(totalLen);
-    let offset = 0;
-    for (const c of chunks24k) {
-      merged.set(c, offset);
-      offset += c.length;
+    const mainMerged = concatPcmChunks(mainChunks);
+    onProgress?.('48kHz 변환 및 MP3 인코딩 중...');
+    const mainEncoded = await encodePcm48kBlob(mainMerged, modelSr, 1.0);
+    const chimeEncoded = chimePcm
+      ? await encodePcm48kBlob(chimePcm, sr, 1.0)
+      : undefined;
+
+    let fullEncoded = mainEncoded;
+    if (chimePcm) {
+      const chimeAtModelSr =
+        modelSr === sr ? chimePcm : await resamplePcmTo48k(chimePcm, sr, 1.0);
+      if (modelSr === sr) {
+        fullEncoded = await encodePcm48kBlob(
+          concatPcmChunks([chimeAtModelSr, mainMerged]),
+          modelSr,
+          1.0
+        );
+      } else {
+        const main48 = await resamplePcmTo48k(mainMerged, modelSr, 1.0);
+        const chime48 = await resamplePcmTo48k(chimePcm, sr, 1.0);
+        fullEncoded = await encodePcm48kBlob(
+          concatPcmChunks([chime48, main48]),
+          48000,
+          1.0
+        );
+      }
     }
 
-    onProgress?.('48kHz 변환 및 MP3 인코딩 중...');
-    const pcm48k = await resamplePcmTo48k(merged, modelSr, 1.0);
-    try {
-      const mp3 = encodeMp3From48k(pcm48k, 64);
-      return { blob: mp3, ext: '.mp3', engineLabel: '브라우저 원어민 신경망 TTS' };
-    } catch {
-      const wav = encodeWavFallback(pcm48k, 48000);
-      return { blob: wav, ext: '.wav', engineLabel: '브라우저 원어민 신경망 TTS (WAV)' };
-    }
+    return {
+      blob: fullEncoded.blob,
+      ext: fullEncoded.ext,
+      engineLabel:
+        fullEncoded.ext === '.mp3'
+          ? '브라우저 원어민 신경망 TTS'
+          : '브라우저 원어민 신경망 TTS (WAV)',
+      chimeBlob: chimeEncoded?.blob,
+      mainBlob: mainEncoded.blob,
+    };
   }
 }
 

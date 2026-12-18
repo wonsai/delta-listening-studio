@@ -70,6 +70,9 @@ interface Step5AudioStudioProps {
       audioExt: '.mp3' | '.wav';
       audioSizeBytes: number;
       audioEngineLabel: string;
+      audioChimeBlob?: Blob;
+      audioIntroBlob?: Blob;
+      audioMainBlob?: Blob;
     }
   ) => void;
   combinedUrl: string | null;
@@ -128,13 +131,14 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
   const [progressText, setProgressText] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [buildingCombined, setBuildingCombined] = useState(false);
-  const [showVoiceSettings, setShowVoiceSettings] = useState(false);
+  const [showVoiceSettings, setShowVoiceSettings] = useState(true);
 
   const cancelBatchRef = useRef(false);
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
 
-  // 타임라인 순서, 커스텀 클립(인트로/아웃트로/외부음원), 대기 간격, 편집 상태
+  // 타임라인 순서, 커스텀 클립(인트로/아웃트로/외부음원), 분리 파트 숨김, 대기 간격, 편집 상태
   const [customClips, setCustomClips] = useState<CustomStudioClip[]>([]);
+  const [hiddenPartIds, setHiddenPartIds] = useState<Set<string>>(() => new Set());
   const [timelineOrder, setTimelineOrder] = useState<string[]>(() =>
     items.map((it) => it.id)
   );
@@ -161,25 +165,101 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
   const playbackOffsetRef = useRef<number>(0);
   const playbackTotalRef = useRef<number>(0);
 
-  // 문항 목록 추가/삭제 시 타임라인 순서 동기화 (커스텀 클립 유지)
+  // 분리된 문항 파트 맵 (차임벨 / 문항번호 안내)
+  const partClipMap = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        id: string;
+        parentItemId: string;
+        kind: 'chime' | 'intro_part';
+        label: string;
+        subLabel: string;
+        audioBlob: Blob;
+      }
+    >();
+    items.forEach((it) => {
+      if (it.audioChimeBlob) {
+        const id = `${it.id}::chime`;
+        if (!hiddenPartIds.has(id)) {
+          map.set(id, {
+            id,
+            parentItemId: it.id,
+            kind: 'chime',
+            label: `#${it.itemNo} 차임`,
+            subLabel: '시작 차임벨',
+            audioBlob: it.audioChimeBlob,
+          });
+        }
+      }
+      if (it.audioIntroBlob) {
+        const id = `${it.id}::intro`;
+        if (!hiddenPartIds.has(id)) {
+          map.set(id, {
+            id,
+            parentItemId: it.id,
+            kind: 'intro_part',
+            label: `#${it.itemNo} 안내`,
+            subLabel: '문항번호·발문 안내',
+            audioBlob: it.audioIntroBlob,
+          });
+        }
+      }
+    });
+    return map;
+  }, [items, hiddenPartIds]);
+
+  // 문항 목록 및 분리 파트(차임/안내) 변경 시 타임라인 순서 동기화
   useEffect(() => {
     const validIds = new Set([
       ...items.map((it) => it.id),
+      ...Array.from(partClipMap.keys()),
       ...customClips.map((c) => c.id),
     ]);
     setTimelineOrder((prev) => {
       const kept = prev.filter((id) => validIds.has(id));
       const keptSet = new Set(kept);
-      const addedItems = items.filter((it) => !keptSet.has(it.id)).map((it) => it.id);
-      return [...kept, ...addedItems];
-    });
-  }, [items, customClips]);
+      const next = [...kept];
 
-  // 오디오 Blob 디코딩 (문항 + 커스텀 클립)
+      // 새 문항 추가
+      items.forEach((it) => {
+        if (!keptSet.has(it.id)) {
+          next.push(it.id);
+          keptSet.add(it.id);
+        }
+      });
+
+      // 새 차임/안내 파트를 해당 문항 직전에 자동 삽입
+      items.forEach((it) => {
+        const chimeId = `${it.id}::chime`;
+        const introId = `${it.id}::intro`;
+        const itemIdx = next.indexOf(it.id);
+        if (itemIdx >= 0) {
+          const toInsert: string[] = [];
+          if (partClipMap.has(chimeId) && !keptSet.has(chimeId)) {
+            toInsert.push(chimeId);
+            keptSet.add(chimeId);
+          }
+          if (partClipMap.has(introId) && !keptSet.has(introId)) {
+            toInsert.push(introId);
+            keptSet.add(introId);
+          }
+          if (toInsert.length > 0) {
+            next.splice(itemIdx, 0, ...toInsert);
+          }
+        }
+      });
+
+      return next;
+    });
+  }, [items, partClipMap, customClips]);
+
+  // 오디오 Blob 디코딩 (문항 본문 + 분리된 차임/안내 + 커스텀 클립)
   useEffect(() => {
     let cancelled = false;
     const allSources: Array<{ id: string; blob?: Blob }> = [
-      ...items.map((it) => ({ id: it.id, blob: it.audioBlob })),
+      ...items.map((it) => ({ id: it.id, blob: it.audioMainBlob ?? it.audioBlob })),
+      ...Array.from(partClipMap.values()).map((p) => ({ id: p.id, blob: p.audioBlob })),
       ...customClips.map((c) => ({ id: c.id, blob: c.audioBlob })),
     ];
 
@@ -198,7 +278,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [items, customClips]);
+  }, [items, partClipMap, customClips]);
 
   // 언마운트 시 재생 및 URL 정리
   useEffect(() => {
@@ -233,15 +313,20 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
     onSetCombinedAudio(null);
   };
 
-  const getGapAfter = (clipId: string) =>
-    gapByClipId[clipId] ?? ttsConfig.gapBetweenItemsSec;
+  const getGapAfter = (clipId: string) => {
+    if (gapByClipId[clipId] !== undefined) return gapByClipId[clipId];
+    const part = partClipMap.get(clipId);
+    if (part?.kind === 'chime') return 0;
+    if (part?.kind === 'intro_part') return 1;
+    return ttsConfig.gapBetweenItemsSec;
+  };
 
   // 타임라인 세그먼트 계산 (트리밍 + 1~2회 반복 + 대기 간격 반영)
   const timelineLayout = useMemo(() => {
     let cursorSec = 0;
     const nodes: Array<{
       id: string;
-      kind: 'item' | 'intro' | 'outro' | 'upload';
+      kind: 'item' | 'intro' | 'outro' | 'upload' | 'chime' | 'intro_part';
       label: string;
       subLabel: string;
       item?: ListeningItem;
@@ -266,20 +351,23 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
     }> = [];
 
     const validIds = timelineOrder.filter(
-      (id) => itemMap.has(id) || customClipMap.has(id)
+      (id) => itemMap.has(id) || partClipMap.has(id) || customClipMap.has(id)
     );
 
     validIds.forEach((id, idx) => {
       const item = itemMap.get(id);
+      const part = partClipMap.get(id);
       const custom = customClipMap.get(id);
-      if (!item && !custom) return;
+      if (!item && !part && !custom) return;
 
       const metrics = metricsById[id];
       const rawDurationSec = metrics
         ? metrics.durationSec
         : item
         ? estimateDurationSec(item.transcript, ttsConfig.speed)
-        : 5;
+        : part?.kind === 'chime'
+        ? 1.6
+        : 4;
 
       const edit = getEditState(id);
       const trimStartSec = Math.max(0, Math.min(rawDurationSec - 0.3, edit.trimStartSec));
@@ -306,7 +394,6 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
           0.22 + 0.45 * Math.abs(Math.sin((k + (item?.itemNo ?? 3)) * 0.75))
         );
 
-      // 트리밍 비율에 맞춰 파형 슬라이스 표시
       const startIdx = Math.floor((trimStartSec / Math.max(0.1, rawDurationSec)) * basePeaks.length);
       const endIdx = Math.max(
         startIdx + 4,
@@ -320,12 +407,24 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
 
       nodes.push({
         id,
-        kind: item ? 'item' : custom!.kind,
-        label: item ? `#${item.itemNo}` : custom!.kind === 'intro' ? 'INTRO' : custom!.kind === 'outro' ? 'OUTRO' : '외부',
-        subLabel: item ? item.skill : custom!.title,
+        kind: item ? 'item' : part ? part.kind : custom!.kind,
+        label: item
+          ? `#${item.itemNo} 지문`
+          : part
+          ? part.label
+          : custom!.kind === 'intro'
+          ? 'INTRO'
+          : custom!.kind === 'outro'
+          ? 'OUTRO'
+          : '외부',
+        subLabel: item ? item.skill : part ? part.subLabel : custom!.title,
         item,
         customClip: custom,
-        audioBlob: item ? item.audioBlob : custom?.audioBlob,
+        audioBlob: item
+          ? item.audioMainBlob ?? item.audioBlob
+          : part
+          ? part.audioBlob
+          : custom?.audioBlob,
         rawDurationSec,
         trimmedDurationSec,
         effectiveDurationSec,
@@ -340,7 +439,10 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
         gapEndSec,
         isActualDuration: Boolean(metrics),
         peaks: displayPeaks,
-        clipWidthPx: Math.max(94, Math.round(effectiveDurationSec * pxPerSec)),
+        clipWidthPx: Math.max(
+          part?.kind === 'chime' ? 76 : 94,
+          Math.round(effectiveDurationSec * pxPerSec)
+        ),
         gapWidthPx: isLast ? 0 : Math.max(46, Math.round(gapAfterSec * pxPerSec)),
       });
     });
@@ -352,6 +454,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
   }, [
     timelineOrder,
     itemMap,
+    partClipMap,
     customClipMap,
     metricsById,
     ttsConfig.speed,
@@ -692,6 +795,17 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
   };
 
   const handleRemoveCustomClip = (clipId: string) => {
+    if (partClipMap.has(clipId)) {
+      setHiddenPartIds((prev) => {
+        const next = new Set(prev);
+        next.add(clipId);
+        return next;
+      });
+      setTimelineOrder((prev) => prev.filter((id) => id !== clipId));
+      if (selectedClipId === clipId) setSelectedClipId(null);
+      onSetCombinedAudio(null);
+      return;
+    }
     const target = customClips.find((c) => c.id === clipId);
     if (target) URL.revokeObjectURL(target.audioUrl);
     setCustomClips((prev) => prev.filter((c) => c.id !== clipId));
@@ -786,11 +900,17 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
   };
 
   const handleResetAll = () => {
-    setTimelineOrder([
+    setHiddenPartIds(new Set());
+    const ordered: string[] = [
       ...customClips.filter((c) => c.kind === 'intro').map((c) => c.id),
-      ...items.map((it) => it.id),
-      ...customClips.filter((c) => c.kind !== 'intro').map((c) => c.id),
-    ]);
+    ];
+    items.forEach((it) => {
+      if (it.audioChimeBlob) ordered.push(`${it.id}::chime`);
+      if (it.audioIntroBlob) ordered.push(`${it.id}::intro`);
+      ordered.push(it.id);
+    });
+    ordered.push(...customClips.filter((c) => c.kind !== 'intro').map((c) => c.id));
+    setTimelineOrder(ordered);
     setGapByClipId({});
     setEditByClipId({});
     onSetCombinedAudio(null);
@@ -804,6 +924,12 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
       const result = await synthesizeItemMp3(item, ttsConfig, apiKey, (msg) =>
         setProgressText(msg)
       );
+      setHiddenPartIds((prev) => {
+        const next = new Set(prev);
+        next.delete(`${item.id}::chime`);
+        next.delete(`${item.id}::intro`);
+        return next;
+      });
       const url = URL.createObjectURL(result.blob);
       onUpdateItemAudio(item.id, {
         audioUrl: url,
@@ -811,6 +937,9 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
         audioExt: result.ext,
         audioSizeBytes: result.blob.size,
         audioEngineLabel: result.engineLabel,
+        audioChimeBlob: result.chimeBlob,
+        audioIntroBlob: result.introBlob,
+        audioMainBlob: result.mainBlob,
       });
       onSetCombinedAudio(null);
     } catch (err) {
@@ -844,6 +973,12 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
         const result = await synthesizeItemMp3(item, ttsConfig, apiKey, (msg) =>
           setProgressText(`[${i + 1}/${targets.length}] ${msg}`)
         );
+        setHiddenPartIds((prev) => {
+          const next = new Set(prev);
+          next.delete(`${item.id}::chime`);
+          next.delete(`${item.id}::intro`);
+          return next;
+        });
         const url = URL.createObjectURL(result.blob);
         onUpdateItemAudio(item.id, {
           audioUrl: url,
@@ -851,6 +986,9 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
           audioExt: result.ext,
           audioSizeBytes: result.blob.size,
           audioEngineLabel: result.engineLabel,
+          audioChimeBlob: result.chimeBlob,
+          audioIntroBlob: result.introBlob,
+          audioMainBlob: result.mainBlob,
         });
       }
       onSetCombinedAudio(null);
@@ -1228,7 +1366,9 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                   const isSelected = selectedClipId === node.id;
                   const isDragging = draggedClipId === node.id;
                   const isDragOver = dragOverClipId === node.id && draggedClipId !== node.id;
-                  const isCustom = node.kind !== 'item';
+                  const isChimePart = node.kind === 'chime';
+                  const isIntroPart = node.kind === 'intro_part';
+                  const isCustom = node.kind === 'intro' || node.kind === 'outro' || node.kind === 'upload';
                   const isTrimmed =
                     node.trimStartSec > 0.05 || node.trimEndSec < node.rawDurationSec - 0.05;
 
@@ -1261,6 +1401,10 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                             ? 'ring-2 ring-cyan-400 border-cyan-400'
                             : isSelected
                             ? 'ring-2 ring-amber-400 border-amber-400 bg-gradient-to-b from-[#1D477A] to-[#112F54]'
+                            : isChimePart
+                            ? 'bg-gradient-to-b from-amber-950/90 to-slate-900 border-amber-500/60 hover:border-amber-400'
+                            : isIntroPart
+                            ? 'bg-gradient-to-b from-violet-950/90 to-slate-900 border-violet-500/60 hover:border-violet-400'
                             : isCustom
                             ? 'bg-gradient-to-b from-indigo-900/90 to-slate-900 border-indigo-500/60 hover:border-indigo-400'
                             : hasAudio
@@ -1301,7 +1445,11 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                             <div
                               key={pIdx}
                               className={`flex-1 rounded-full transition-all ${
-                                isCustom
+                                isChimePart
+                                  ? 'bg-amber-400/85'
+                                  : isIntroPart
+                                  ? 'bg-violet-400/85'
+                                  : isCustom
                                   ? 'bg-indigo-400/85'
                                   : hasAudio
                                   ? 'bg-cyan-400/85'

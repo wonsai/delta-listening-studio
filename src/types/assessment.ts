@@ -109,6 +109,10 @@ export interface ListeningItem {
   audioExt?: '.mp3' | '.wav';
   audioSizeBytes?: number;
   audioEngineLabel?: string;
+  // 분리된 음성 파트 (차임벨 / 문항번호 안내 / 순수 지문 본문)
+  audioChimeBlob?: Blob;
+  audioIntroBlob?: Blob;
+  audioMainBlob?: Blob;
 }
 
 export interface GenerationParams {
