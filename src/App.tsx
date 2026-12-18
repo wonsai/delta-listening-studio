@@ -23,8 +23,10 @@ import {
 } from './services/geminiService';
 import { validateListeningItem } from './services/itemValidator';
 import { sanitizeFilename, triggerBlobDownload } from './services/hwpxService';
-import { Header } from './components/Header';
+import { Header, WorkspaceMode } from './components/Header';
 import { LandingIntro } from './components/LandingIntro';
+import { StudioModeSelector } from './components/StudioModeSelector';
+import { AudioScriptBuilder } from './components/AudioScriptBuilder';
 import { Step1TypeGrade } from './components/Step1TypeGrade';
 import { Step2Parameters } from './components/Step2Parameters';
 import { Step3Editor } from './components/Step3Editor';
@@ -108,6 +110,8 @@ export const App: React.FC = () => {
   const initialKey = getSavedApiKey();
 
   const [hasEntered, setHasEntered] = useState<boolean>(false);
+  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>('select');
+  const [audioStep, setAudioStep] = useState<1 | 2>(1);
   const [currentStep, setCurrentStep] = useState<number>(1);
   const isPoppingHistoryRef = useRef<boolean>(false);
   const historyInitializedRef = useRef<boolean>(false);
@@ -116,7 +120,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     try {
       window.history.replaceState(
-        { hasEntered: false, currentStep: 1 },
+        { hasEntered: false, workspaceMode: 'select', audioStep: 1, currentStep: 1 },
         '',
         '#intro'
       );
@@ -126,15 +130,24 @@ export const App: React.FC = () => {
     }
 
     const handlePopState = (e: PopStateEvent) => {
-      const state = e.state as { hasEntered?: boolean; currentStep?: number } | null;
+      const state = e.state as {
+        hasEntered?: boolean;
+        workspaceMode?: WorkspaceMode;
+        audioStep?: 1 | 2;
+        currentStep?: number;
+      } | null;
       if (state && typeof state.hasEntered === 'boolean') {
         isPoppingHistoryRef.current = true;
         setHasEntered(state.hasEntered);
+        setWorkspaceMode(state.workspaceMode || 'select');
+        setAudioStep(state.audioStep === 2 ? 2 : 1);
         setCurrentStep(state.currentStep || 1);
       } else {
-        // 루트 히스토리로 돌아온 경우 첫 화면(또는 1단계)으로 유지
+        // 루트 히스토리로 돌아온 경우 첫 화면(또는 작업 선택)으로 유지
         isPoppingHistoryRef.current = true;
         setHasEntered(false);
+        setWorkspaceMode('select');
+        setAudioStep(1);
         setCurrentStep(1);
       }
     };
@@ -151,21 +164,35 @@ export const App: React.FC = () => {
     }
     const curState = window.history.state as {
       hasEntered?: boolean;
+      workspaceMode?: WorkspaceMode;
+      audioStep?: 1 | 2;
       currentStep?: number;
     } | null;
     if (
       curState?.hasEntered === hasEntered &&
+      curState?.workspaceMode === workspaceMode &&
+      curState?.audioStep === audioStep &&
       curState?.currentStep === currentStep
     ) {
       return;
     }
     try {
-      const hash = hasEntered ? `#step-${currentStep}` : '#intro';
-      window.history.pushState({ hasEntered, currentStep }, '', hash);
+      const hash = !hasEntered
+        ? '#intro'
+        : workspaceMode === 'select'
+        ? '#mode-select'
+        : workspaceMode === 'audio'
+        ? `#audio-step-${audioStep}`
+        : `#step-${currentStep}`;
+      window.history.pushState(
+        { hasEntered, workspaceMode, audioStep, currentStep },
+        '',
+        hash
+      );
     } catch {
       // ignore restricted history environments
     }
-  }, [hasEntered, currentStep]);
+  }, [hasEntered, workspaceMode, audioStep, currentStep]);
 
   const [apiKey, setApiKey] = useState<string>(initialKey);
   const [params, setParams] = useState<GenerationParams>(INITIAL_PARAMS);
@@ -185,7 +212,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [currentStep, hasEntered]);
+  }, [currentStep, hasEntered, workspaceMode, audioStep]);
 
   const [generating, setGenerating] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<string>('');
@@ -757,6 +784,7 @@ export const App: React.FC = () => {
       });
       setItems(renumberItems(sanitizedItems));
       setActiveIndex(0);
+      setWorkspaceMode('exam');
       setCurrentStep(3);
       showNotice(
         'success',
@@ -771,14 +799,33 @@ export const App: React.FC = () => {
   };
 
   if (!hasEntered) {
-    return <LandingIntro onEnter={() => setHasEntered(true)} />;
+    return (
+      <LandingIntro
+        onEnter={() => {
+          setWorkspaceMode('select');
+          setHasEntered(true);
+        }}
+      />
+    );
   }
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F5F7FA] text-slate-900">
       <Header
-        currentStep={currentStep}
-        onSelectStep={setCurrentStep}
+        workspaceMode={workspaceMode}
+        onSelectWorkspaceMode={(mode) => {
+          setWorkspaceMode(mode);
+          if (mode === 'audio') setAudioStep(1);
+          if (mode === 'exam') setCurrentStep(1);
+        }}
+        currentStep={workspaceMode === 'audio' ? audioStep : currentStep}
+        onSelectStep={(step) => {
+          if (workspaceMode === 'audio') {
+            setAudioStep(step === 2 ? 2 : 1);
+          } else {
+            setCurrentStep(step);
+          }
+        }}
         onGoIntro={() => setHasEntered(false)}
         itemCount={items.length}
         apiKey={apiKey}
@@ -821,7 +868,51 @@ export const App: React.FC = () => {
       )}
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
-        {currentStep === 1 && (
+        {workspaceMode === 'select' && (
+          <StudioModeSelector
+            existingItemCount={items.length}
+            onSelectAudioMode={() => {
+              setWorkspaceMode('audio');
+              setAudioStep(1);
+            }}
+            onSelectExamMode={() => {
+              setWorkspaceMode('exam');
+              setCurrentStep(1);
+            }}
+          />
+        )}
+
+        {workspaceMode === 'audio' && audioStep === 1 && (
+          <AudioScriptBuilder
+            items={items}
+            apiKey={apiKey}
+            onChangeItems={(next) => {
+              setItems(next);
+              handleSetCombinedAudio(null);
+            }}
+            onBackToModeSelect={() => setWorkspaceMode('select')}
+            onNextToAudioStudio={() => setAudioStep(2)}
+            onOpenApiKeyModal={() => setApiKeyModalSignal((s) => s + 1)}
+            onNotify={showNotice}
+          />
+        )}
+
+        {workspaceMode === 'audio' && audioStep === 2 && (
+          <Step5AudioStudio
+            items={items}
+            params={params}
+            ttsConfig={ttsConfig}
+            onChangeTtsConfig={handleChangeTtsConfig}
+            apiKey={apiKey}
+            onUpdateItemAudio={handleUpdateItemAudio}
+            combinedUrl={combinedUrl}
+            combinedBlob={combinedBlob}
+            onSetCombinedAudio={handleSetCombinedAudio}
+            onBack={() => setAudioStep(1)}
+          />
+        )}
+
+        {workspaceMode === 'exam' && currentStep === 1 && (
           <Step1TypeGrade
             params={params}
             onChangeParams={handleChangeParams}
@@ -829,7 +920,7 @@ export const App: React.FC = () => {
           />
         )}
 
-        {currentStep === 2 && (
+        {workspaceMode === 'exam' && currentStep === 2 && (
           <Step2Parameters
             params={params}
             onChangeParams={handleChangeParams}
@@ -847,7 +938,7 @@ export const App: React.FC = () => {
           />
         )}
 
-        {currentStep === 3 && (
+        {workspaceMode === 'exam' && currentStep === 3 && (
           <Step3Editor
             items={items}
             params={params}
@@ -869,7 +960,7 @@ export const App: React.FC = () => {
           />
         )}
 
-        {currentStep === 4 && (
+        {workspaceMode === 'exam' && currentStep === 4 && (
           <Step4HwpxExport
             items={items}
             params={params}
@@ -881,7 +972,7 @@ export const App: React.FC = () => {
           />
         )}
 
-        {currentStep === 5 && (
+        {workspaceMode === 'exam' && currentStep === 5 && (
           <Step5AudioStudio
             items={items}
             params={params}

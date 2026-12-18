@@ -25,16 +25,37 @@ export const KOKORO_VOICES: { id: string; label: string; gender: 'F' | 'M' }[] =
 ];
 
 // Kokoro 브라우저 캐시 인스턴스
-let cachedKokoro: {
+interface KokoroInstance {
   generate: (
     text: string,
     opts: { voice: string; speed: number }
   ) => Promise<{ audio: Float32Array; sampling_rate?: number }>;
-} | null = null;
+}
 
-async function loadKokoroEngine(onProgress?: (msg: string) => void) {
+let cachedKokoro: KokoroInstance | null = null;
+let cachedKokoroDeviceLabel = '';
+
+function yieldToBrowser(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+async function hasWebGpuAdapter(): Promise<boolean> {
+  try {
+    const nav = navigator as Navigator & {
+      gpu?: { requestAdapter: () => Promise<unknown | null> };
+    };
+    if (!nav?.gpu?.requestAdapter) return false;
+    const adapter = await nav.gpu.requestAdapter();
+    return Boolean(adapter);
+  } catch {
+    return false;
+  }
+}
+
+async function loadKokoroEngine(onProgress?: (msg: string) => void): Promise<KokoroInstance> {
   if (cachedKokoro) return cachedKokoro;
-  onProgress?.('브라우저 원어민 신경망 TTS 모듈을 불러오는 중...');
+  onProgress?.('브라우저 무료 원어민 TTS 모듈을 불러오는 중...');
+  await yieldToBrowser();
 
   let mod: {
     KokoroTTS: {
@@ -43,36 +64,101 @@ async function loadKokoroEngine(onProgress?: (msg: string) => void) {
         opts: {
           dtype: string;
           device: string;
-          progress_callback?: (p: { progress?: number }) => void;
+          progress_callback?: (p: {
+            status?: string;
+            file?: string;
+            progress?: number;
+            loaded?: number;
+            total?: number;
+          }) => void;
         }
-      ) => Promise<typeof cachedKokoro>;
+      ) => Promise<KokoroInstance>;
     };
-  };
-  try {
-    // @ts-expect-error Dynamic CDN ESM import in browser
-    mod = await import(/* @vite-ignore */ 'https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm');
-  } catch {
+  } | null = null;
+
+  const cdnUrls = [
+    'https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm',
+    'https://esm.sh/kokoro-js@1.2.1',
+  ];
+  let importErr = '';
+  for (const url of cdnUrls) {
+    try {
+      mod = await import(/* @vite-ignore */ url);
+      if (mod?.KokoroTTS?.from_pretrained) break;
+    } catch (e) {
+      importErr = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  if (!mod?.KokoroTTS?.from_pretrained) {
     throw new Error(
-      '브라우저 무료 TTS 모듈을 내려받지 못했습니다. 인터넷 연결을 확인하거나 Gemini TTS 엔진을 선택해 주세요.'
+      `브라우저 무료 TTS 모듈을 내려받지 못했습니다(${importErr || 'CDN 차단/네트워크 오류'}). 인터넷 연결이나 학교 방화벽을 확인하거나 Gemini 원어민 TTS 엔진을 선택해 주세요.`
     );
   }
 
-  let lastPct = -1;
-  cachedKokoro = await mod.KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
-    dtype: 'q8',
-    device: 'wasm',
-    progress_callback: (p) => {
-      if (p && typeof p.progress === 'number') {
-        const pct = Math.round(p.progress);
-        if (pct !== lastPct) {
-          lastPct = pct;
-          onProgress?.(`원어민 음성 모델 다운로드 중... ${pct}% (최초 1회)`);
-        }
-      }
-    },
-  });
+  const webgpuOk = await hasWebGpuAdapter();
+  const configs: Array<{ device: string; dtype: string; label: string }> = webgpuOk
+    ? [
+        { device: 'webgpu', dtype: 'fp32', label: 'WebGPU 고속' },
+        { device: 'wasm', dtype: 'q4', label: 'WASM 경량(q4)' },
+        { device: 'wasm', dtype: 'q8', label: 'WASM 표준(q8)' },
+      ]
+    : [
+        { device: 'wasm', dtype: 'q4', label: 'WASM 경량(q4)' },
+        { device: 'wasm', dtype: 'q8', label: 'WASM 표준(q8)' },
+      ];
 
-  return cachedKokoro!;
+  let lastLoadErr = '';
+  for (const cfg of configs) {
+    let lastPct = -1;
+    onProgress?.(
+      `무료 원어민 음성 모델 준비 중... (${cfg.label} · 최초 1회 다운로드 후 자동 캐시)`
+    );
+    await yieldToBrowser();
+
+    try {
+      const instance = await mod.KokoroTTS.from_pretrained(
+        'onnx-community/Kokoro-82M-v1.0-ONNX',
+        {
+          dtype: cfg.dtype,
+          device: cfg.device,
+          progress_callback: (p) => {
+            if (!p) return;
+            if (p.status === 'ready') {
+              onProgress?.(`무료 원어민 TTS 엔진(${cfg.label}) 준비 완료! 음성 합성 시작...`);
+              return;
+            }
+            if (typeof p.progress === 'number') {
+              const pct = Math.min(100, Math.max(0, Math.round(p.progress)));
+              if (pct !== lastPct) {
+                lastPct = pct;
+                const mbInfo =
+                  typeof p.loaded === 'number' && typeof p.total === 'number' && p.total > 0
+                    ? ` · ${(p.loaded / 1048576).toFixed(1)}MB/${(p.total / 1048576).toFixed(1)}MB`
+                    : '';
+                onProgress?.(
+                  `원어민 음성 모델 다운로드 중... ${pct}%${mbInfo} (${cfg.label} · 최초 1회)`
+                );
+              }
+            } else if (p.status === 'initiate' && p.file) {
+              onProgress?.(`음성 모델 파일 연결 중... (${p.file})`);
+            }
+          },
+        }
+      );
+
+      cachedKokoro = instance;
+      cachedKokoroDeviceLabel = cfg.label;
+      return instance;
+    } catch (e) {
+      cachedKokoro = null;
+      lastLoadErr = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  throw new Error(
+    `브라우저 무료 음성 모델(Kokoro ONNX) 초기화에 실패했습니다. 학교/기관 방화벽에서 HuggingFace(huggingface.co) 다운로드가 차단되었거나 브라우저 메모리가 부족할 수 있습니다. (${lastLoadErr || '모델 로드 실패'})`
+  );
 }
 
 /**
@@ -583,14 +669,25 @@ export async function synthesizeItemMp3(
     };
   } else {
     // 브라우저 무료 신경망 TTS (Kokoro-82M ONNX)
+    const englishSegs = segs.filter((s) => /[A-Za-z]/.test(s.text));
+    if (englishSegs.length === 0) {
+      throw new Error(
+        `${item.itemNo}번 문항 대본에 합성할 영어 문장이 없습니다. 브라우저 무료 TTS는 영어 대본만 지원하며, 한국어 안내 멘트는 Gemini 원어민 TTS 엔진을 사용해 주세요.`
+      );
+    }
+
     const tts = await loadKokoroEngine(onProgress);
     const voiceMap = assignVoices(segs, config.browserVoices);
     let modelSr = 24000;
 
-    for (let i = 0; i < segs.length; i++) {
-      const s = segs[i];
-      if (!/[A-Za-z]/.test(s.text)) continue;
-      onProgress?.(`${item.itemNo}번 문항 원어민 음성 합성 중 (${i + 1}/${segs.length})...`);
+    for (let i = 0; i < englishSegs.length; i++) {
+      const s = englishSegs[i];
+      onProgress?.(
+        `${item.itemNo}번 문항 무료 원어민 음성 합성 중 (${i + 1}/${englishSegs.length}${
+          cachedKokoroDeviceLabel ? ` · ${cachedKokoroDeviceLabel}` : ''
+        })...`
+      );
+      await yieldToBrowser();
       const out = await tts.generate(s.text, {
         voice: voiceMap[s.spk] || 'af_heart',
         speed: config.speed,
@@ -606,6 +703,7 @@ export async function synthesizeItemMp3(
 
     const mainMerged = concatPcmChunks(mainChunks);
     onProgress?.('48kHz 변환 및 MP3 인코딩 중...');
+    await yieldToBrowser();
     const mainEncoded = await encodePcm48kBlob(mainMerged, modelSr, 1.0);
     const chimeEncoded = chimePcm
       ? await encodePcm48kBlob(chimePcm, sr, 1.0)

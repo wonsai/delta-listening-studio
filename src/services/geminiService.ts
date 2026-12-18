@@ -1442,3 +1442,148 @@ ${autoFixBrief}
   onStatus?.(`${currentItem.itemNo}번 문항 원어민 구어체·타당도 정밀 검수 중...`);
   return refineSingleItem(apiKey, currentItem, auditInstruction, params, onStatus);
 }
+
+export interface AudioOnlyScriptParams {
+  count: number;
+  vocabLevelId: VocabLevelId;
+  textType: string;
+  targetWordCount: number;
+  topicPrompt: string;
+}
+
+/**
+ * 음원 생성 전용 모드: 보기·발문·채점기준 없이 원어민 영어 듣기 대본과 우리말 해석만 빠르게 생성합니다.
+ */
+export async function generateAudioScriptsOnly(
+  apiKey: string,
+  req: AudioOnlyScriptParams,
+  onStatus?: (msg: string) => void,
+  signal?: AbortSignal
+): Promise<ListeningItem[]> {
+  const vocabMeta =
+    VOCAB_LEVELS.find((v) => v.id === req.vocabLevelId) || VOCAB_LEVELS[1];
+  const count = Math.max(1, Math.min(5, Math.round(req.count || 1)));
+  const isDialogue = /(대화문|인터뷰|토론)/.test(req.textType);
+
+  const schema = {
+    type: 'OBJECT',
+    properties: {
+      scripts: {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          properties: {
+            title: {
+              type: 'STRING',
+              description: '대본의 주제를 요약한 간결한 한국어 제목 (15자 내외)',
+            },
+            transcript: {
+              type: 'STRING',
+              description:
+                '모든 발화 줄이 반드시 "W: " 또는 "M: "로 시작하는 자연스러운 원어민 구어체 영어 듣기 대본 (줄바꿈으로 화자 구분)',
+            },
+            koreanTranslation: {
+              type: 'STRING',
+              description: '대본의 자연스러운 우리말 해석 (여:, 남: 표기)',
+            },
+          },
+          required: ['title', 'transcript', 'koreanTranslation'],
+        },
+      },
+    },
+    required: ['scripts'],
+  };
+
+  const systemInstruction = `당신은 원어민 영어듣기 음원 제작 전문 스크립트 작가입니다.
+보기·문항·채점기준은 일절 작성하지 말고, 오직 **원어민 TTS 음성 합성에 즉시 사용할 수 있는 자연스러운 구어체 영어 대본(transcript)**과 참고용 우리말 해석만 작성하세요.
+
+[필수 원칙]
+1. 화자 표기 엄수: 모든 발화 줄은 반드시 "W: "(여자) 또는 "M: "(남자)로 시작해야 합니다.
+   - ${
+     isDialogue
+       ? '두 화자(W:, M:)가 자연스럽게 6~10턴 주고받는 구어체 대화로 작성하세요.'
+       : '단독 화자(W: 또는 M: 중 1명, 여러 대본이면 성별 교차)의 완결된 담화문으로 작성하세요.'
+   }
+2. 원어민 자연 구어체: 축약형(I'm, don't, it's, we'll 등)과 일상 구어 표현을 사용하고, 부자연스러운 문어체·직역어를 피하세요.
+3. 분량 및 어휘 수준:
+   - 대본당 화자 기호 제외 약 ${req.targetWordCount}단어 (허용 범위: ${Math.max(
+    40,
+    Math.round(req.targetWordCount * 0.85)
+  )}~${Math.round(req.targetWordCount * 1.15)}단어)
+   - 어휘 수준: ${vocabMeta.label} — ${vocabMeta.promptGuide}`;
+
+  const userPrompt = `다음 조건에 맞는 영어 듣기 음원용 대본 **정확히 ${count}개**를 작성해 주세요.
+- 담화/대화 유형: ${req.textType}
+- 목표 단어 수: 대본당 약 ${req.targetWordCount}단어
+- 어휘 수준: ${vocabMeta.shortLabel}
+- 주제 / 상황: ${
+    req.topicPrompt.trim()
+      ? req.topicPrompt.trim()
+      : '학교생활, 일상 대화, 안내 방송, 문화, 환경 등 실생활 밀착 소재 (대본 간 소재가 겹치지 않게 다양하게)'
+  }
+
+반드시 JSON 스키마의 scripts 배열 안에 정확히 ${count}개의 대본을 담아 반환하세요.`;
+
+  const parsed = (await callGeminiJson(
+    apiKey,
+    systemInstruction,
+    userPrompt,
+    schema,
+    onStatus,
+    signal
+  )) as {
+    scripts?: Array<{
+      title?: string;
+      transcript?: string;
+      koreanTranslation?: string;
+    }>;
+  };
+
+  const rawScripts = Array.isArray(parsed?.scripts) ? parsed.scripts : [];
+  if (rawScripts.length === 0) {
+    throw new Error('생성된 영어 대본이 없습니다. 다시 시도해 주세요.');
+  }
+
+  const now = Date.now();
+  return rawScripts.map((sc, idx) => {
+    const transcript = String(sc.transcript || '').trim();
+    const title = String(sc.title || `${req.textType} 대본 ${idx + 1}`).trim();
+    return {
+      id: `audio-${now}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+      itemNo: idx + 1,
+      mode: 'ib',
+      questionFormat: 'ib_mcq_3',
+      includeOperationGuide: false,
+      operationGuide: { ...DEFAULT_OPERATION_GUIDE },
+      gradeSubject: vocabMeta.shortLabel,
+      evalMethod: '음원 생성 전용',
+      achievementStandard: '',
+      directive: '음원',
+      skill: title,
+      topic: title,
+      subtopic: '',
+      expressions: [],
+      structures: [],
+      vocabLevelId: req.vocabLevelId,
+      vocabLevelLabel: vocabMeta.shortLabel,
+      targetWordCount: countTranscriptWords(transcript) || req.targetWordCount,
+      keyVocab: '',
+      difficulty: '중',
+      taskDescription: title,
+      materialType: req.textType,
+      source: '음원 전용(AI 대본)',
+      transcript,
+      koreanTranslation: String(sc.koreanTranslation || '').trim(),
+      questionPrompt: '',
+      stimulusTitle: '',
+      stimulusBody: '',
+      options: [],
+      isConstructedResponse: false,
+      correctChoice: 1,
+      modelAnswer: '',
+      totalMarks: 0,
+      rubricRows: [],
+      explanation: '',
+    };
+  });
+}

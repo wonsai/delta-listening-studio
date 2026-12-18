@@ -1258,32 +1258,36 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
         </div>
       </div>
 
-      {/* 알림 / 진행 상태 배너 */}
-      {errorMessage && (
-        <div className="bg-red-50 border border-red-200 rounded-xl p-4 flex items-start gap-3 text-red-800 text-sm">
-          <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
-          <div className="flex-1">
-            <p className="font-bold">작업 중 확인이 필요합니다</p>
-            <p className="text-xs mt-0.5 leading-relaxed">{errorMessage}</p>
-          </div>
-        </div>
-      )}
+      {/* 알림 / 진행 상태 배너 (스크롤 위치와 무관하게 항상 표시) */}
+      {(errorMessage || progressText) && (
+        <div className="sticky top-14 z-20 space-y-2">
+          {errorMessage && (
+            <div className="bg-red-50 border border-red-300 rounded-xl p-4 flex items-start gap-3 text-red-800 text-sm shadow-md">
+              <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+              <div className="flex-1">
+                <p className="font-bold">작업 중 확인이 필요합니다</p>
+                <p className="text-xs mt-0.5 leading-relaxed">{errorMessage}</p>
+              </div>
+            </div>
+          )}
 
-      {progressText && (
-        <div className="bg-blue-50 border border-blue-200 rounded-xl p-3.5 flex items-center justify-between gap-3 text-[#09396A] text-sm">
-          <div className="flex items-center gap-2.5 font-semibold">
-            <Loader2 className="w-4 h-4 animate-spin text-[#357DC7] shrink-0" />
-            <span>{progressText}</span>
-          </div>
-          {batchRunning && (
-            <button
-              type="button"
-              onClick={handleStopBatch}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-xs font-bold text-red-600 hover:bg-red-50"
-            >
-              <Square className="w-3 h-3 fill-current" />
-              중지
-            </button>
+          {progressText && (
+            <div className="bg-blue-50 border border-blue-300 rounded-xl p-3.5 flex items-center justify-between gap-3 text-[#09396A] text-sm shadow-md">
+              <div className="flex items-center gap-2.5 font-semibold">
+                <Loader2 className="w-4 h-4 animate-spin text-[#357DC7] shrink-0" />
+                <span>{progressText}</span>
+              </div>
+              {batchRunning && (
+                <button
+                  type="button"
+                  onClick={handleStopBatch}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-xs font-bold text-red-600 hover:bg-red-50"
+                >
+                  <Square className="w-3 h-3 fill-current" />
+                  중지
+                </button>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -2017,7 +2021,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
-                  API 키 없이도 브라우저에서 직접 미국·영국 원어민 남녀 발음을 합성하여 MP3로 저장합니다.
+                  API 키 없이도 브라우저에서 직접 미국·영국 원어민 남녀 발음을 합성해 MP3로 저장합니다. (최초 1회 경량 모델 자동 다운로드 후 브라우저에 캐시되며 WebGPU 지원 PC에서는 고속 작동)
                 </p>
               </button>
             </div>

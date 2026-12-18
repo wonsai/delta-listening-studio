@@ -11,6 +11,7 @@ import {
   ChevronDown,
   ChevronUp,
   Home,
+  LayoutGrid,
 } from 'lucide-react';
 import {
   GEMINI_MODEL_OPTIONS,
@@ -19,7 +20,11 @@ import {
   testGeminiApiKey,
 } from '../services/geminiService';
 
+export type WorkspaceMode = 'select' | 'audio' | 'exam';
+
 interface HeaderProps {
+  workspaceMode: WorkspaceMode;
+  onSelectWorkspaceMode: (mode: WorkspaceMode) => void;
   currentStep: number;
   onSelectStep: (step: number) => void;
   onGoIntro?: () => void;
@@ -31,7 +36,7 @@ interface HeaderProps {
   onImportJson: (file: File) => void;
 }
 
-const STEPS = [
+const EXAM_STEPS = [
   { num: 1, title: '평가 유형 · 학년 선택', shortTitle: '유형·학년', sub: 'A·B 확장/통합 / C 단일형' },
   { num: 2, title: '출제 파라미터 설정', shortTitle: '파라미터', sub: '성취기준 · 어휘 · 지시어' },
   { num: 3, title: 'AI 출제 · 문항 편집', shortTitle: '문항 편집', sub: '원안 서식 인라인 수정' },
@@ -39,7 +44,14 @@ const STEPS = [
   { num: 5, title: '듣기 음성 스튜디오', shortTitle: '음성 만들기', sub: '타임라인 · MP3 합본' },
 ];
 
+const AUDIO_STEPS = [
+  { num: 1, title: '스크립트 준비', shortTitle: '스크립트', sub: '직접 입력 · AI 대본만 생성' },
+  { num: 2, title: '듣기 음성 스튜디오', shortTitle: '음성 만들기', sub: '원어민 MP3 · 합본 제작' },
+];
+
 export const Header: React.FC<HeaderProps> = ({
+  workspaceMode,
+  onSelectWorkspaceMode,
   currentStep,
   onSelectStep,
   onGoIntro,
@@ -50,6 +62,13 @@ export const Header: React.FC<HeaderProps> = ({
   onExportJson,
   onImportJson,
 }) => {
+  const activeSteps =
+    workspaceMode === 'audio'
+      ? AUDIO_STEPS
+      : workspaceMode === 'exam'
+      ? EXAM_STEPS
+      : [];
+  const badgeStepNum = workspaceMode === 'audio' ? 1 : 3;
   const [showKeyModal, setShowKeyModal] = useState(false);
   const [draftKey, setDraftKey] = useState(apiKey);
   const [draftModel, setDraftModel] = useState<string>(() => getSavedModelPreference());
@@ -118,7 +137,7 @@ export const Header: React.FC<HeaderProps> = ({
       ro.observe(el);
       return () => ro.disconnect();
     }
-  }, [isCompact, currentStep]);
+  }, [isCompact, currentStep, workspaceMode]);
 
   const openModal = () => {
     setDraftKey(apiKey);
@@ -170,9 +189,9 @@ export const Header: React.FC<HeaderProps> = ({
               {/* 좌측 미니 로고 & 타이틀 */}
               <button
                 type="button"
-                onClick={() => onSelectStep(1)}
+                onClick={() => onSelectWorkspaceMode('select')}
                 className="flex items-center gap-2 shrink-0 text-left hover:opacity-85 transition"
-                title="1단계 처음으로 이동"
+                title="작업 선택 화면(음원 생성 / 문항 생성)으로 이동"
               >
                 <span className="text-sm font-extrabold tracking-tight text-[#09396A]">
                   DELTA 출제 스튜디오
@@ -180,55 +199,73 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
 
               {/* 중앙 1줄 컴팩트 스텝 탭 */}
-              <nav className="flex flex-nowrap items-center gap-1 overflow-x-auto py-0.5">
-                {STEPS.map((step) => {
-                  const isActive = currentStep === step.num;
-                  const isDone = currentStep > step.num;
-                  return (
-                    <button
-                      key={step.num}
-                      type="button"
-                      onClick={() => onSelectStep(step.num)}
-                      title={`${step.num}단계: ${step.title}`}
-                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 border transition-all ${
-                        isActive
-                          ? 'bg-[#09396A] text-white border-[#09396A] shadow-sm'
-                          : isDone
-                          ? 'bg-white text-slate-700 border-[#357DC7]/40 hover:border-[#357DC7]'
-                          : 'bg-slate-50/80 text-slate-500 border-slate-200 hover:bg-white hover:text-slate-700'
-                      }`}
-                    >
-                      <span
-                        className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-extrabold shrink-0 ${
+              {activeSteps.length > 0 ? (
+                <nav className="flex flex-nowrap items-center gap-1 overflow-x-auto py-0.5">
+                  {activeSteps.map((step) => {
+                    const isActive = currentStep === step.num;
+                    const isDone = currentStep > step.num;
+                    return (
+                      <button
+                        key={step.num}
+                        type="button"
+                        onClick={() => onSelectStep(step.num)}
+                        title={`${step.num}단계: ${step.title}`}
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 border transition-all ${
                           isActive
-                            ? 'bg-white text-[#09396A]'
+                            ? 'bg-[#09396A] text-white border-[#09396A] shadow-sm'
                             : isDone
-                            ? 'bg-[#EAF2FB] text-[#09396A]'
-                            : 'bg-slate-200 text-slate-600'
+                            ? 'bg-white text-slate-700 border-[#357DC7]/40 hover:border-[#357DC7]'
+                            : 'bg-slate-50/80 text-slate-500 border-slate-200 hover:bg-white hover:text-slate-700'
                         }`}
                       >
-                        {step.num}
-                      </span>
-                      <span className="hidden lg:inline">{step.title}</span>
-                      <span className="lg:hidden">{step.shortTitle}</span>
-                      {step.num === 3 && itemCount > 0 && (
                         <span
-                          className={`px-1.5 rounded-full text-[10px] font-extrabold ${
+                          className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-extrabold shrink-0 ${
                             isActive
-                              ? 'bg-blue-400/30 text-white'
-                              : 'bg-[#EAF2FB] text-[#09396A]'
+                              ? 'bg-white text-[#09396A]'
+                              : isDone
+                              ? 'bg-[#EAF2FB] text-[#09396A]'
+                              : 'bg-slate-200 text-slate-600'
                           }`}
                         >
-                          {itemCount}
+                          {step.num}
                         </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </nav>
+                        <span className="hidden lg:inline">{step.title}</span>
+                        <span className="lg:hidden">{step.shortTitle}</span>
+                        {step.num === badgeStepNum && itemCount > 0 && (
+                          <span
+                            className={`px-1.5 rounded-full text-[10px] font-extrabold ${
+                              isActive
+                                ? 'bg-blue-400/30 text-white'
+                                : 'bg-[#EAF2FB] text-[#09396A]'
+                            }`}
+                          >
+                            {itemCount}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </nav>
+              ) : (
+                <div className="text-xs font-bold text-slate-500 truncate">
+                  작업 선택 (음원 생성 · 문항 생성)
+                </div>
+              )}
 
               {/* 우측 미니 유틸리티 버튼 & 상단 펼치기 */}
               <div className="flex items-center gap-1 shrink-0">
+                {workspaceMode !== 'select' && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectWorkspaceMode('select')}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold text-[#09396A] bg-[#EAF2FB]/80 border border-[#357DC7]/30 hover:bg-[#EAF2FB] transition"
+                    title="음원 생성 / 문항 생성 선택 화면으로 이동"
+                  >
+                    <LayoutGrid className="w-3 h-3" />
+                    <span className="hidden sm:inline">작업 전환</span>
+                  </button>
+                )}
+
                 {onGoIntro && (
                   <button
                     type="button"
@@ -306,7 +343,8 @@ export const Header: React.FC<HeaderProps> = ({
             <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
               <div
                 className="flex items-center gap-3 cursor-pointer"
-                onClick={() => onSelectStep(1)}
+                onClick={() => onSelectWorkspaceMode('select')}
+                title="작업 선택 화면(음원 생성 / 문항 생성)으로 이동"
               >
                 <div>
                   <div className="flex items-center gap-2">
@@ -314,7 +352,11 @@ export const Header: React.FC<HeaderProps> = ({
                       DELTA 출제 스튜디오
                     </span>
                     <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-[#EAF2FB] text-[#09396A]">
-                      교사용 출제 지원
+                      {workspaceMode === 'audio'
+                        ? '음원 생성 전용'
+                        : workspaceMode === 'exam'
+                        ? '문항 출제 모드'
+                        : '교사용 출제 지원'}
                     </span>
                   </div>
                   <p className="text-xs text-slate-500">
@@ -324,6 +366,18 @@ export const Header: React.FC<HeaderProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
+                {workspaceMode !== 'select' && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectWorkspaceMode('select')}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold text-[#09396A] bg-[#EAF2FB]/80 border border-[#357DC7]/30 hover:bg-[#EAF2FB] transition"
+                    title="음원 생성 / 문항 생성 선택 화면으로 이동"
+                  >
+                    <LayoutGrid className="w-3.5 h-3.5" />
+                    작업 전환
+                  </button>
+                )}
+
                 {onGoIntro && (
                   <button
                     type="button"
@@ -387,66 +441,74 @@ export const Header: React.FC<HeaderProps> = ({
               </div>
             </div>
 
-            {/* 스텝 바이 스텝 진행 네비게이션 바 */}
-            <div className="bg-slate-50/90 border-t border-slate-200/80">
-              <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2">
-                <nav className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-1.5">
-                  {STEPS.map((step) => {
-                    const isActive = currentStep === step.num;
-                    const isDone = currentStep > step.num;
-                    return (
-                      <button
-                        key={step.num}
-                        type="button"
-                        onClick={() => onSelectStep(step.num)}
-                        className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-left border transition-all ${
-                          isActive
-                            ? 'bg-[#09396A] text-white border-[#09396A] shadow-sm'
-                            : isDone
-                            ? 'bg-white text-slate-800 border-[#357DC7]/40 hover:border-[#357DC7]'
-                            : 'bg-white/70 text-slate-600 border-slate-200 hover:bg-white'
-                        }`}
-                      >
-                        <span
-                          className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-extrabold shrink-0 ${
+            {/* 스텝 바이 스텝 진행 네비게이션 바 (작업 선택 화면에서는 숨김) */}
+            {activeSteps.length > 0 && (
+              <div className="bg-slate-50/90 border-t border-slate-200/80">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2">
+                  <nav
+                    className={
+                      workspaceMode === 'audio'
+                        ? 'grid grid-cols-2 gap-2 max-w-2xl'
+                        : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-1.5'
+                    }
+                  >
+                    {activeSteps.map((step) => {
+                      const isActive = currentStep === step.num;
+                      const isDone = currentStep > step.num;
+                      return (
+                        <button
+                          key={step.num}
+                          type="button"
+                          onClick={() => onSelectStep(step.num)}
+                          className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-left border transition-all ${
                             isActive
-                              ? 'bg-white text-[#09396A]'
+                              ? 'bg-[#09396A] text-white border-[#09396A] shadow-sm'
                               : isDone
-                              ? 'bg-[#EAF2FB] text-[#09396A]'
-                              : 'bg-slate-200 text-slate-600'
+                              ? 'bg-white text-slate-800 border-[#357DC7]/40 hover:border-[#357DC7]'
+                              : 'bg-white/70 text-slate-600 border-slate-200 hover:bg-white'
                           }`}
                         >
-                          {step.num}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <div className="text-xs font-bold truncate flex items-center gap-1">
-                            <span className="truncate">{step.title}</span>
-                            {step.num === 3 && itemCount > 0 && (
-                              <span
-                                className={`px-1.5 py-0.2 rounded-full text-[10px] shrink-0 ${
-                                  isActive
-                                    ? 'bg-blue-400/30 text-white'
-                                    : 'bg-[#EAF2FB] text-[#09396A]'
-                                }`}
-                              >
-                                {itemCount}
-                              </span>
-                            )}
-                          </div>
-                          <div
-                            className={`text-[10px] truncate ${
-                              isActive ? 'text-blue-100' : 'text-slate-400'
+                          <span
+                            className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-extrabold shrink-0 ${
+                              isActive
+                                ? 'bg-white text-[#09396A]'
+                                : isDone
+                                ? 'bg-[#EAF2FB] text-[#09396A]'
+                                : 'bg-slate-200 text-slate-600'
                             }`}
                           >
-                            {step.sub}
+                            {step.num}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs font-bold truncate flex items-center gap-1">
+                              <span className="truncate">{step.title}</span>
+                              {step.num === badgeStepNum && itemCount > 0 && (
+                                <span
+                                  className={`px-1.5 py-0.2 rounded-full text-[10px] shrink-0 ${
+                                    isActive
+                                      ? 'bg-blue-400/30 text-white'
+                                      : 'bg-[#EAF2FB] text-[#09396A]'
+                                  }`}
+                                >
+                                  {itemCount}
+                                </span>
+                              )}
+                            </div>
+                            <div
+                              className={`text-[10px] truncate ${
+                                isActive ? 'text-blue-100' : 'text-slate-400'
+                              }`}
+                            >
+                              {step.sub}
+                            </div>
                           </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </nav>
+                        </button>
+                      );
+                    })}
+                  </nav>
+                </div>
               </div>
-            </div>
+            )}
           </header>
         )}
       </div>
