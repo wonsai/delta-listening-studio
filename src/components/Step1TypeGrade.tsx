@@ -170,32 +170,32 @@ export const Step1TypeGrade: React.FC<Step1Props> = ({
           <div>
             <div className="flex items-center gap-2 text-xs font-extrabold text-[#357DC7] uppercase tracking-wider mb-1">
               <Sparkles className="w-4 h-4" />
-              STEP 1 OF 4 · 영어듣기 평가 체제 및 대상 학년 설정
+              1단계 · 평가 유형 및 학년 선택
             </div>
-            <h1 className="text-2xl font-extrabold text-[#09396A]">
-              어떤 유형의 영어듣기 평가 문항을 출제하시겠습니까?
+            <h1 className="text-xl sm:text-2xl font-extrabold text-[#09396A]">
+              어떤 방식의 영어듣기 문항을 만들까요?
             </h1>
-            <p className="text-sm text-slate-600 mt-1">
-              확장·통합형(서답·사고력/선택형)과 기존 영어듣기 유형(100% 5지선다 객관식) 중 원하는 평가 방식을 선택하고 학년·과목을 지정해 주세요.
+            <p className="text-xs sm:text-sm text-slate-500 mt-1">
+              평가 유형과 학년·과목만 고르면 다음 화면에서 바로 출제할 수 있습니다.
             </p>
           </div>
         </div>
 
         {/* 평가 유형 선택 대형 카드 2종 */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-6">
-          {/* IB형 카드 */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-5">
+          {/* 확장·통합형 카드 */}
           <button
             type="button"
             onClick={() => handleModeSelect('ib')}
-            className={`relative text-left p-6 rounded-2xl border-2 transition-all ${
+            className={`relative text-left p-5 rounded-2xl border-2 transition-all ${
               params.mode === 'ib'
                 ? 'border-[#09396A] bg-[#F4F8FD] shadow-md ring-2 ring-[#357DC7]/20'
                 : 'border-slate-200 bg-white hover:border-slate-300'
             }`}
           >
             <div className="flex items-start justify-between gap-3">
-              <div className="w-11 h-11 rounded-xl bg-[#09396A] text-white flex items-center justify-center shrink-0">
-                <FileSpreadsheet className="w-6 h-6" />
+              <div className="w-10 h-10 rounded-xl bg-[#09396A] text-white flex items-center justify-center shrink-0">
+                <FileSpreadsheet className="w-5 h-5" />
               </div>
               {params.mode === 'ib' && (
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-extrabold bg-[#09396A] text-white">
@@ -205,43 +205,45 @@ export const Step1TypeGrade: React.FC<Step1Props> = ({
               )}
             </div>
 
-            <div className="mt-4">
-              <div className="inline-block px-2 py-0.5 rounded text-[11px] font-bold bg-blue-100 text-[#09396A] mb-1.5">
-                [A형·B형] 확장 · 통합형
+            <div className="mt-3.5">
+              <div className="inline-block px-2 py-0.5 rounded text-[11px] font-bold bg-blue-100 text-[#09396A] mb-1">
+                A·B형 · 수행평가 / 서답형 추천
               </div>
               <h2 className="text-lg font-extrabold text-slate-900">
-                [A형·B형] 듣기 확장 · 통합 서답형
+                확장 · 통합 서답형
               </h2>
-              <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
-                하나의 대화·담화에 세부 정보·추론·서답형을 연계하는 <b>[A형] 듣기 확장 문항형</b>과 말하기·쓰기 산출물로 확장하는 <b>[B형] 듣기-쓰기(말하기) 통합형</b>(5지선다, 빈칸 완성, 다중 선택, 단답형, 화자·정보 매칭, T/F+근거, 순서 배열, 우리말 서술)을 설계합니다.
+              <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                5지선다부터 빈칸 완성·단답형·화자 매칭·서술형까지 다양한 사고력 문항과 채점 기준표를 함께 만듭니다.
               </p>
             </div>
 
-            <ul className="mt-4 pt-3 border-t border-slate-200/80 space-y-1.5 text-xs text-slate-700">
-              <li className="flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#357DC7]" />
-                [A형] 단일 지문 다문항 연계형 + [B형] 이해-표현 통합형 (9종 유형)
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#357DC7]" />
-                10대 수행지시어 및 서답형 세부 채점 기준표(모범답안·부분점수) 자동 생성
-              </li>
-            </ul>
+            <div className="mt-3.5 pt-3 border-t border-slate-200/80 flex flex-wrap gap-1.5">
+              {['5지선다', '빈칸 완성', '단답·서술형', '화자·정보 매칭', '채점 기준표 자동'].map(
+                (tag) => (
+                  <span
+                    key={tag}
+                    className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-white border border-slate-200 text-slate-700"
+                  >
+                    {tag}
+                  </span>
+                )
+              )}
+            </div>
           </button>
 
-          {/* 기존 영어듣기 유형 카드 */}
+          {/* 수능·EBS 단일형 카드 */}
           <button
             type="button"
             onClick={() => handleModeSelect('std')}
-            className={`relative text-left p-6 rounded-2xl border-2 transition-all ${
+            className={`relative text-left p-5 rounded-2xl border-2 transition-all ${
               params.mode === 'std'
                 ? 'border-[#09396A] bg-[#F4F8FD] shadow-md ring-2 ring-[#357DC7]/20'
                 : 'border-slate-200 bg-white hover:border-slate-300'
             }`}
           >
             <div className="flex items-start justify-between gap-3">
-              <div className="w-11 h-11 rounded-xl bg-slate-700 text-white flex items-center justify-center shrink-0">
-                <ListChecks className="w-6 h-6" />
+              <div className="w-10 h-10 rounded-xl bg-slate-700 text-white flex items-center justify-center shrink-0">
+                <ListChecks className="w-5 h-5" />
               </div>
               {params.mode === 'std' && (
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-extrabold bg-[#09396A] text-white">
@@ -251,28 +253,30 @@ export const Step1TypeGrade: React.FC<Step1Props> = ({
               )}
             </div>
 
-            <div className="mt-4">
-              <div className="inline-block px-2 py-0.5 rounded text-[11px] font-bold bg-slate-200 text-slate-700 mb-1.5">
-                [C형] 단일 문항형 · EBS·시도·수능 통합
+            <div className="mt-3.5">
+              <div className="inline-block px-2 py-0.5 rounded text-[11px] font-bold bg-slate-200 text-slate-700 mb-1">
+                C형 · 정기시험 / 듣기평가 추천
               </div>
               <h2 className="text-lg font-extrabold text-slate-900">
-                [C형] 듣기 단일 문항형 (EBS · 수능 통합)
+                수능 · EBS 5지선다형
               </h2>
-              <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
-                <b>EBS 영어듣기 · 시도교육청 듣기능력평가 · 수능 영어듣기(1~17번)</b>를 통합한 1지문 1문항 중심의 [C형] 단일 문항형입니다. 목적·의견·요지·할 일·금액·이유·언급안됨·내용불일치·도표·대화 응답·상황 설명·복합 담화 유형을 선택하거나 개수를 지정해 출제합니다.
+              <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                EBS·시도교육청·수능 1~17번 유형(목적·의견·할 일·금액·도표·응답 등)을 1지문 1문항 5지선다로 출제합니다.
               </p>
             </div>
 
-            <ul className="mt-4 pt-3 border-t border-slate-200/80 space-y-1.5 text-xs text-slate-700">
-              <li className="flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-slate-500" />
-                EBS · 시도교육청 · 수능 통합 17개 문항 유형 선택 및 개수 지정 배분
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-slate-500" />
-                유형별 한국어/영어 보기 자동 적용 및 정답 근거 해설 생성
-              </li>
-            </ul>
+            <div className="mt-3.5 pt-3 border-t border-slate-200/80 flex flex-wrap gap-1.5">
+              {['100% 5지선다', '수능 1~17번 유형', '한·영 보기 자동', '정답·오답 해설'].map(
+                (tag) => (
+                  <span
+                    key={tag}
+                    className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-white border border-slate-200 text-slate-700"
+                  >
+                    {tag}
+                  </span>
+                )
+              )}
+            </div>
           </button>
         </div>
       </div>
@@ -394,26 +398,33 @@ export const Step1TypeGrade: React.FC<Step1Props> = ({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mt-5 pt-5 border-t border-slate-100">
-          {/* 평가 방법/목적 */}
+          {/* 평가 방법/목적 (정기시험 / 수행평가 2버튼 토글) */}
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1.5">
               평가 활용 방법 (원안지 표기)
             </label>
-            <select
-              value={
-                EVAL_PURPOSES.includes(params.evalPurpose)
+            <div className="grid grid-cols-2 gap-2">
+              {EVAL_PURPOSES.map((ep) => {
+                const activeVal = EVAL_PURPOSES.includes(params.evalPurpose)
                   ? params.evalPurpose
-                  : EVAL_PURPOSES[0]
-              }
-              onChange={(e) => onChangeParams({ evalPurpose: e.target.value })}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#357DC7]"
-            >
-              {EVAL_PURPOSES.map((ep) => (
-                <option key={ep} value={ep}>
-                  {ep}
-                </option>
-              ))}
-            </select>
+                  : EVAL_PURPOSES[0];
+                const isSelected = activeVal === ep;
+                return (
+                  <button
+                    key={ep}
+                    type="button"
+                    onClick={() => onChangeParams({ evalPurpose: ep })}
+                    className={`py-2.5 px-3 rounded-xl text-sm font-bold border transition ${
+                      isSelected
+                        ? 'bg-[#09396A] text-white border-[#09396A] shadow-xs'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {ep}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* 문서 제목 */}
@@ -452,7 +463,7 @@ export const Step1TypeGrade: React.FC<Step1Props> = ({
             onClick={onNext}
             className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-extrabold text-white bg-[#09396A] hover:bg-[#0c4b8a] shadow-sm transition"
           >
-            다음 단계: 성취기준 · 어휘 · 세부 파라미터 설정
+            다음 단계: 출제 조건 선택 및 바로 출제
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>

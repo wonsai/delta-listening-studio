@@ -134,6 +134,7 @@ export const Step2Parameters: React.FC<Step2Props> = ({
   onOpenApiKeyModal,
   onOpenManualWebAssist,
 }) => {
+  const [setupMode, setSetupMode] = useState<'simple' | 'advanced'>('simple');
   const [wizardStep, setWizardStep] = useState<WizardStep>(1);
   const [showMcqMapping, setShowMcqMapping] = useState(false);
   const [showExpressions, setShowExpressions] = useState(false);
@@ -551,100 +552,371 @@ export const Step2Parameters: React.FC<Step2Props> = ({
 
   return (
     <div className="space-y-5 max-w-5xl mx-auto">
-      {/* 상단 컴팩트 헤더 + 4단계 위저드 스텝퍼 */}
+      {/* 상단 컴팩트 헤더 + 간편/상세 모드 전환 */}
       <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2 text-xs font-extrabold text-[#357DC7] uppercase tracking-wider">
               <Sliders className="w-3.5 h-3.5" />
-              출제 조건 설정 ({wizardStep} / 4)
+              {setupMode === 'simple'
+                ? '2단계 · 출제 조건 설정 (간편 모드)'
+                : `2단계 · 상세 맞춤 설정 (${wizardStep} / 4)`}
             </div>
             <h1 className="text-xl sm:text-2xl font-extrabold text-[#09396A] mt-0.5">
-              {wizardStep === 1 && '1. 기본 출제 정보를 정해 주세요'}
-              {wizardStep === 2 && '2. 각 문항의 형식과 유형을 정해 주세요'}
-              {wizardStep === 3 && '3. 소재·주제와 어휘 조건을 정해 주세요'}
-              {wizardStep === 4 && '4. 교육과정 세부 옵션 (선택 사항)'}
+              {setupMode === 'simple'
+                ? '문항 수와 난이도만 고르면 바로 출제됩니다'
+                : wizardStep === 1
+                ? '1. 기본 출제 정보를 정해 주세요'
+                : wizardStep === 2
+                ? '2. 각 문항의 형식과 유형을 정해 주세요'
+                : wizardStep === 3
+                ? '3. 소재·주제와 어휘 조건을 정해 주세요'
+                : '4. 교육과정 세부 옵션 (선택 사항)'}
             </h1>
             <p className="text-xs text-slate-500 mt-1">
               <span className="font-bold text-[#09396A]">
                 {params.mode === 'ib'
-                  ? '[A·B형] 확장·통합형'
-                  : '[C형] 단일 문항 (EBS·수능)'}
+                  ? '확장·통합 서답형'
+                  : '수능·EBS 5지선다형'}
               </span>{' '}
-              · {params.schoolLevel}등학교 {params.grade} ({params.subject})
-              {subjectMeta && (
-                <span> · 권장 어휘 {subjectMeta.vocabWords.toLocaleString()}단어 이내</span>
-              )}
+              · {params.schoolLevel}등학교 {params.grade} ({params.subject}) · {params.evalPurpose}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onBack}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            1단계 유형·학년
-          </button>
-        </div>
 
-        {/* 4단계 스텝 탭 */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 pt-3 border-t border-slate-100">
-          {wizardTabs.map((tab) => {
-            const isActive = wizardStep === tab.step;
-            const isDone = wizardStep > tab.step;
-            return (
+          <div className="flex flex-wrap items-center gap-2">
+            {/* 간편 출제 / 상세 맞춤 전환 토글 */}
+            <div className="inline-flex rounded-xl bg-slate-100 p-1 gap-1">
               <button
-                key={tab.step}
                 type="button"
-                onClick={() => goWizardStep(tab.step)}
-                className={`text-left px-3.5 py-2.5 rounded-xl border transition flex items-center gap-2.5 ${
-                  isActive
-                    ? 'bg-[#09396A] text-white border-[#09396A] shadow-sm'
-                    : isDone
-                    ? 'bg-[#F4F8FD] text-slate-800 border-[#357DC7]/40 hover:border-[#357DC7]'
-                    : 'bg-slate-50/70 text-slate-600 border-slate-200 hover:bg-white'
+                onClick={() => setSetupMode('simple')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition ${
+                  setupMode === 'simple'
+                    ? 'bg-white text-[#09396A] shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <span
-                  className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 ${
+                <Wand2 className="w-3.5 h-3.5 text-[#357DC7]" />
+                간편 출제
+              </button>
+              <button
+                type="button"
+                onClick={() => setSetupMode('advanced')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition ${
+                  setupMode === 'advanced'
+                    ? 'bg-white text-[#09396A] shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Settings2 className="w-3.5 h-3.5 text-[#357DC7]" />
+                상세 설정
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={onBack}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              1단계
+            </button>
+          </div>
+        </div>
+
+        {/* 상세 설정 모드에서만 4단계 스텝 탭 표시 */}
+        {setupMode === 'advanced' && (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 pt-3 border-t border-slate-100">
+            {wizardTabs.map((tab) => {
+              const isActive = wizardStep === tab.step;
+              const isDone = wizardStep > tab.step;
+              return (
+                <button
+                  key={tab.step}
+                  type="button"
+                  onClick={() => goWizardStep(tab.step)}
+                  className={`text-left px-3.5 py-2.5 rounded-xl border transition flex items-center gap-2.5 ${
                     isActive
-                      ? 'bg-white text-[#09396A]'
+                      ? 'bg-[#09396A] text-white border-[#09396A] shadow-sm'
                       : isDone
-                      ? 'bg-[#357DC7] text-white'
-                      : 'bg-slate-200 text-slate-600'
+                      ? 'bg-[#F4F8FD] text-slate-800 border-[#357DC7]/40 hover:border-[#357DC7]'
+                      : 'bg-slate-50/70 text-slate-600 border-slate-200 hover:bg-white'
                   }`}
                 >
-                  {isDone ? <Check className="w-3.5 h-3.5" /> : tab.step}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="text-xs font-extrabold flex items-center gap-1 truncate">
-                    <span className="truncate">{tab.title}</span>
-                    {tab.optional && (
-                      <span
-                        className={`text-[9px] px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
-                          isActive
-                            ? 'bg-white/20 text-white'
-                            : 'bg-slate-200 text-slate-600'
-                        }`}
-                      >
-                        선택
-                      </span>
-                    )}
-                  </div>
-                  <div
-                    className={`text-[10px] truncate mt-0.5 ${
-                      isActive ? 'text-blue-100' : 'text-slate-500'
+                  <span
+                    className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 ${
+                      isActive
+                        ? 'bg-white text-[#09396A]'
+                        : isDone
+                        ? 'bg-[#357DC7] text-white'
+                        : 'bg-slate-200 text-slate-600'
                     }`}
                   >
-                    {tab.summary}
+                    {isDone ? <Check className="w-3.5 h-3.5" /> : tab.step}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-extrabold flex items-center gap-1 truncate">
+                      <span className="truncate">{tab.title}</span>
+                      {tab.optional && (
+                        <span
+                          className={`text-[9px] px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
+                            isActive
+                              ? 'bg-white/20 text-white'
+                              : 'bg-slate-200 text-slate-600'
+                          }`}
+                        >
+                          선택
+                        </span>
+                      )}
+                    </div>
+                    <div
+                      className={`text-[10px] truncate mt-0.5 ${
+                        isActive ? 'text-blue-100' : 'text-slate-500'
+                      }`}
+                    >
+                      {tab.summary}
+                    </div>
                   </div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
+      {/* ================================================================= */}
+      {/* 간편 출제 모드 (1화면 핵심 설정)                                     */}
+      {/* ================================================================= */}
+      {setupMode === 'simple' && (
+        <div className="space-y-4">
+          {/* 1) 원클릭 추천 세트 */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Wand2 className="w-4 h-4 text-[#357DC7]" />
+                <h2 className="text-sm font-extrabold text-slate-900">
+                  ① 추천 세트로 한 번에 고르기 <span className="text-xs font-normal text-slate-400">(선택)</span>
+                </h2>
+              </div>
+              <span className="text-[11px] font-semibold text-slate-400">
+                기출 {PAST_DB_STATS.totalCount.toLocaleString()}문항 기반
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              {quickPresets.map((preset) => {
+                const isSelected = activePresetId === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => applyQuickPreset(preset)}
+                    className={`text-left p-3.5 rounded-xl border-2 transition ${
+                      isSelected
+                        ? 'border-[#09396A] bg-[#F4F8FD] shadow-xs'
+                        : 'border-slate-200 bg-white hover:border-[#357DC7]/60 hover:bg-slate-50/70'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1 mb-1">
+                      <span className="text-xs font-extrabold text-[#09396A]">
+                        {preset.title}
+                      </span>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#EAF2FB] text-[#09396A] shrink-0">
+                        {preset.badge}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 leading-snug">
+                      {preset.desc}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 2) 문항 수 & 난이도 (좌우 2열 직관 배치) */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* 문항 수 */}
+            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3.5">
+              <div className="flex items-center justify-between">
+                <label className="text-sm font-extrabold text-slate-900">
+                  ② 몇 문항을 만들까요?
+                </label>
+                <div className="inline-flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActivePresetId('');
+                      handleItemCountChange(Math.max(1, params.itemCount - 1));
+                    }}
+                    className="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 flex items-center justify-center text-slate-700"
+                    aria-label="문항 수 감소"
+                  >
+                    <Minus className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="min-w-[54px] text-center px-2.5 py-1 rounded-lg bg-[#09396A] text-white text-xs font-extrabold">
+                    {params.itemCount}문항
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActivePresetId('');
+                      handleItemCountChange(Math.min(10, params.itemCount + 1));
+                    }}
+                    className="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 flex items-center justify-center text-slate-700"
+                    aria-label="문항 수 증가"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-6 gap-1.5">
+                {[1, 2, 3, 4, 5, 8].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => {
+                      setActivePresetId('');
+                      handleItemCountChange(n);
+                    }}
+                    className={`py-2 rounded-xl text-xs font-bold border transition ${
+                      params.itemCount === n
+                        ? 'bg-[#09396A] text-white border-[#09396A] shadow-xs'
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {n}개
+                  </button>
+                ))}
+              </div>
+              <p className="text-[11px] text-slate-400">
+                문항 수에 맞춰 유형과 대본 길이(약 {params.targetWordCount}단어)가 자동 배분됩니다.
+              </p>
+            </div>
+
+            {/* 난이도 */}
+            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3.5">
+              <label className="block text-sm font-extrabold text-slate-900">
+                ③ 난이도는 어느 정도로 할까요?
+              </label>
+              <div className="grid grid-cols-3 gap-2.5">
+                {(
+                  [
+                    { lv: '하' as DifficultyLevel, label: '하 · 쉬움', sub: '명확한 단서' },
+                    { lv: '중' as DifficultyLevel, label: '중 · 표준', sub: '정기고사 기준' },
+                    { lv: '상' as DifficultyLevel, label: '상 · 심화', sub: '추론·함정 강화' },
+                  ] as const
+                ).map((d) => (
+                  <button
+                    key={d.lv}
+                    type="button"
+                    onClick={() => {
+                      setActivePresetId('');
+                      onChangeParams({ difficulty: d.lv });
+                    }}
+                    className={`p-3 rounded-xl border-2 text-center transition ${
+                      params.difficulty === d.lv
+                        ? 'bg-[#09396A] text-white border-[#09396A] shadow-xs'
+                        : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="text-sm font-extrabold">{d.label}</div>
+                    <div
+                      className={`text-[10px] mt-0.5 ${
+                        params.difficulty === d.lv ? 'text-blue-100' : 'text-slate-400'
+                      }`}
+                    >
+                      {d.sub}
+                    </div>
+                  </button>
+                ))}
+              </div>
+              <p className="text-[11px] text-slate-400">
+                어휘 수준은 선택한 학년·과목({params.subject})에 맞춰 자동 적용됩니다.
+              </p>
+            </div>
+          </div>
+
+          {/* 3) 원하는 주제·상황 (선택 사항) */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+                <Compass className="w-4 h-4 text-[#357DC7]" />
+                ④ 원하는 주제나 상황이 있나요?{' '}
+                <span className="text-xs font-normal text-slate-400">(비워두면 자동으로 다양하게 출제)</span>
+              </label>
+              {params.selectedTopics.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onChangeParams({ selectedTopics: [], selectedSubtopic: '' })}
+                  className="text-[11px] font-bold text-slate-500 hover:text-rose-600"
+                >
+                  소재 초기화
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {TOPICS.map((topic) => {
+                const isSelected = params.selectedTopics.includes(topic.value);
+                return (
+                  <button
+                    key={topic.value}
+                    type="button"
+                    onClick={() => {
+                      const next = isSelected
+                        ? params.selectedTopics.filter((t) => t !== topic.value)
+                        : [...params.selectedTopics, topic.value];
+                      onChangeParams({ selectedTopics: next });
+                    }}
+                    className={`px-3 py-1.5 rounded-full text-xs font-bold border transition ${
+                      isSelected
+                        ? 'bg-[#09396A] text-white border-[#09396A]'
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {topic.value}
+                  </button>
+                );
+              })}
+            </div>
+
+            <input
+              type="text"
+              value={params.customTopicDetail}
+              onChange={(e) => onChangeParams({ customTopicDetail: e.target.value })}
+              placeholder="예: 학교 축제 부스 운영, 환경 보호 캠페인, 도서관 이용 안내 (입력하지 않아도 됩니다)"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#357DC7]"
+            />
+
+            {/* 상세 설정 바로가기 요약 스트립 */}
+            <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+              <span>
+                자동 적용 중: <strong className="text-slate-700">{step2Summary}</strong> ·{' '}
+                <strong className="text-slate-700">약 {params.targetWordCount}단어</strong> ·{' '}
+                <strong className="text-slate-700">{step4Summary}</strong>
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setSetupMode('advanced');
+                  setWizardStep(2);
+                }}
+                className="inline-flex items-center gap-1 text-xs font-extrabold text-[#357DC7] hover:text-[#09396A] hover:underline"
+              >
+                <Settings2 className="w-3.5 h-3.5" />
+                문항 형식·어휘·성취기준 세부 조정하기 →
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* 상세 맞춤 설정 모드 (기존 4단계 전체 옵션 보존)                       */}
+      {/* ================================================================= */}
+      {setupMode === 'advanced' && (
+        <>
       {/* ================================================================= */}
       {/* STEP 2-1: 기본 정보 (문항 수 · 난이도 · 단어 수 + 원클릭 추천 세트)   */}
       {/* ================================================================= */}
@@ -1640,6 +1912,8 @@ export const Step2Parameters: React.FC<Step2Props> = ({
           </div>
         </div>
       )}
+        </>
+      )}
 
       {/* ================================================================= */}
       {/* 하단 네비게이션 & AI 출제 액션 바                                    */}
@@ -1714,7 +1988,7 @@ export const Step2Parameters: React.FC<Step2Props> = ({
               </div>
             ) : (
               <>
-                {wizardStep > 1 && (
+                {setupMode === 'advanced' && wizardStep > 1 && (
                   <button
                     type="button"
                     onClick={() => goWizardStep((wizardStep - 1) as WizardStep)}
@@ -1754,7 +2028,7 @@ export const Step2Parameters: React.FC<Step2Props> = ({
               </button>
             ) : (
               <>
-                {wizardStep < 4 && (
+                {setupMode === 'advanced' && wizardStep < 4 && (
                   <button
                     type="button"
                     onClick={() => goWizardStep((wizardStep + 1) as WizardStep)}
@@ -1789,7 +2063,7 @@ export const Step2Parameters: React.FC<Step2Props> = ({
                   disabled={generating}
                   onClick={onGenerate}
                   className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition disabled:opacity-60 ${
-                    wizardStep >= 3
+                    setupMode === 'simple' || wizardStep >= 3
                       ? 'text-white bg-gradient-to-r from-[#09396A] to-[#357DC7] hover:opacity-95 shadow-md'
                       : 'text-[#09396A] bg-[#EAF2FB] hover:bg-blue-100 border border-[#357DC7]/40'
                   }`}
