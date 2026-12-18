@@ -966,8 +966,9 @@ export interface QuestionFormatMeta {
   isConstructed: boolean;
   choiceCount?: 3 | 5;
   group: 'ib_paper2' | 'daegu_ib' | 'std_mcq';
-  ibTaskInstruction?: string; // 실제 IB Paper 2 영문 기출 지시문 패턴
-  typicalMarks?: string;      // IB / 수능 권장 배점
+  ibTaskInstruction?: string; // 영문 발문 지시문 패턴
+  taskInstructionKo?: string; // 한국어 번역 발문 지시문 패턴
+  typicalMarks?: string;      // 권장 배점
   ibTextPairing?: string;     // 어울리는 오디오 텍스트 유형
   description: string;
   pdfRef: string;
@@ -982,6 +983,7 @@ export const QUESTION_FORMATS: QuestionFormatMeta[] = [
     choiceCount: 3,
     group: 'ib_paper2',
     ibTaskInstruction: 'Choose the correct answer.',
+    taskInstructionKo: '다음을 듣고, 가장 적절한 답을 고르시오.',
     typicalMarks: '2점',
     ibTextPairing: '대화 · 인터뷰 · 강연',
     description: '질문형 또는 문장 완성형(…) 3지선다 객관식 — 요지·화자 태도·함축 추론 평가',
@@ -994,6 +996,7 @@ export const QUESTION_FORMATS: QuestionFormatMeta[] = [
     isConstructed: true,
     group: 'ib_paper2',
     ibTaskInstruction: 'Complete the gaps. Use no more than three words.',
+    taskInstructionKo: '다음을 듣고, 빈칸에 들어갈 말을 각각 영어 3단어 이내로 쓰시오.',
     typicalMarks: '3점',
     ibTextPairing: '안내 방송 · 강연 · 인터뷰',
     description: '노트·안내문·포스터·요약표의 빈칸 [–1–]~[–3–] 완성 — 괄호 허용·대체 정답 채점기준 적용',
@@ -1006,6 +1009,7 @@ export const QUESTION_FORMATS: QuestionFormatMeta[] = [
     isConstructed: true,
     group: 'ib_paper2',
     ibTaskInstruction: 'Choose the [two/four] true statements.',
+    taskInstructionKo: '다음을 듣고, 내용과 일치하는 참인 진술 2개(또는 4개)를 고르시오.',
     typicalMarks: '2~4점',
     ibTextPairing: '담화 · 인터뷰 · 대화',
     description: '제시된 진술문(A~E / A~H) 중 대본 내용과 일치하는 참인 진술 복수 선택 (초과 선택 감점 규칙 반영)',
@@ -1018,6 +1022,7 @@ export const QUESTION_FORMATS: QuestionFormatMeta[] = [
     isConstructed: true,
     group: 'ib_paper2',
     ibTaskInstruction: 'Answer the following questions.',
+    taskInstructionKo: '다음을 듣고, 물음에 영어로 간결하게 답하시오.',
     typicalMarks: '3점',
     ibTextPairing: '인터뷰 · 강연 · 대화',
     description: 'Who·What·Why·How 직접 질문에 영어 핵심 어구로 답하기 (허용/불허 채점기준 포함)',
@@ -1030,6 +1035,7 @@ export const QUESTION_FORMATS: QuestionFormatMeta[] = [
     isConstructed: true,
     group: 'ib_paper2',
     ibTaskInstruction: 'Tick [✓] Speaker A / Speaker B / Both.',
+    taskInstructionKo: '대화를 듣고, 각 진술에 해당하는 화자(남자/여자/둘 다)에 체크(✓)하시오.',
     typicalMarks: '3~4점',
     ibTextPairing: '토론 · 인터뷰 · 2인 대화',
     description: '두 화자의 의견·경험을 듣고 각 진술의 주체(Speaker A / Speaker B / Both)를 체크표에 분류',
@@ -1042,6 +1048,7 @@ export const QUESTION_FORMATS: QuestionFormatMeta[] = [
     isConstructed: true,
     group: 'ib_paper2',
     ibTaskInstruction: 'Match items / sentence halves (extra options).',
+    taskInstructionKo: '다음을 듣고, 항목(1~4)과 알맞은 설명(A~F)을 연결하시오. (남는 보기 2개 포함)',
     typicalMarks: '3~4점',
     ibTextPairing: '강연 · 인터뷰 · 안내 담화',
     description: '문장 앞·뒷부분 또는 인물·주제(1~4)와 핵심 설명(A~F 여분 오답 포함)을 정확히 짝짓기',
@@ -1054,6 +1061,7 @@ export const QUESTION_FORMATS: QuestionFormatMeta[] = [
     isConstructed: true,
     group: 'daegu_ib',
     ibTaskInstruction: 'State True or False and justify your answer.',
+    taskInstructionKo: '다음을 듣고, 각 진술의 참/거짓(True/False)을 판별하고 근거를 쓰시오.',
     typicalMarks: '3~4점',
     ibTextPairing: '토론 · 강연 · 대화',
     description: '진술문의 참/거짓(True/False)을 판별하고 담화 속 핵심 근거를 함께 서술 (판정+근거 결합 채점)',
@@ -1066,6 +1074,7 @@ export const QUESTION_FORMATS: QuestionFormatMeta[] = [
     isConstructed: true,
     group: 'daegu_ib',
     ibTaskInstruction: 'Put the events/steps in the correct order.',
+    taskInstructionKo: '다음을 듣고, 사건이나 절차를 일어난 순서대로 배열하시오.',
     typicalMarks: '2~3점',
     ibTextPairing: '안내 방송 · 절차 설명 · 대화',
     description: '담화·대화에 제시된 사건·절차·지시사항(A~D)을 들은 순서대로 올바르게 배열',
@@ -1077,7 +1086,8 @@ export const QUESTION_FORMATS: QuestionFormatMeta[] = [
     shortBadge: '우리말 서술형',
     isConstructed: true,
     group: 'daegu_ib',
-    ibTaskInstruction: '화자의 의도·이유·함축 의미를 우리말로 구체적으로 서술',
+    ibTaskInstruction: 'Explain the speaker’s intention, reason, or implied meaning in Korean.',
+    taskInstructionKo: '다음을 듣고, 화자의 의도·이유·함축 의미를 우리말로 구체적으로 서술하시오.',
     typicalMarks: '3~4점',
     ibTextPairing: '음성 메시지 · 대화 · 강연',
     description: '음성 메시지·대화를 듣고 화자의 궁극적 의도(요청 사항), 이유, 함축적 의미를 우리말로 서술',

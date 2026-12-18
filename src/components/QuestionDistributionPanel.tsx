@@ -716,9 +716,17 @@ export const QuestionDistributionPanel: React.FC<QuestionDistributionPanelProps>
                       {fmt.isConstructed ? '서답형' : '3지선다'}
                     </span>
                   </div>
-                  {fmt.ibTaskInstruction && (
-                    <div className="text-[10px] font-mono text-[#357DC7] truncate">
-                      “{fmt.ibTaskInstruction}”
+                  {(fmt.taskInstructionKo || fmt.ibTaskInstruction) && (
+                    <div
+                      className={`text-[10px] text-[#357DC7] truncate ${
+                        (params.mcqPromptLanguage || 'ko') === 'en' ? 'font-mono' : 'font-semibold'
+                      }`}
+                    >
+                      “
+                      {(params.mcqPromptLanguage || 'ko') === 'en'
+                        ? fmt.ibTaskInstruction || fmt.taskInstructionKo
+                        : fmt.taskInstructionKo || fmt.ibTaskInstruction}
+                      ”
                     </div>
                   )}
                   <p className="text-[11px] text-slate-500 leading-snug line-clamp-2">
@@ -763,9 +771,17 @@ export const QuestionDistributionPanel: React.FC<QuestionDistributionPanelProps>
                     {fmt.isConstructed ? '서답형' : '3지선다'}
                   </span>
                 </div>
-                {fmt.ibTaskInstruction && (
-                  <div className="text-[10px] font-mono text-[#357DC7] truncate">
-                    “{fmt.ibTaskInstruction}”
+                {(fmt.taskInstructionKo || fmt.ibTaskInstruction) && (
+                  <div
+                    className={`text-[10px] text-[#357DC7] truncate ${
+                      (params.mcqPromptLanguage || 'ko') === 'en' ? 'font-mono' : 'font-semibold'
+                    }`}
+                  >
+                    “
+                    {(params.mcqPromptLanguage || 'ko') === 'en'
+                      ? fmt.ibTaskInstruction || fmt.taskInstructionKo
+                      : fmt.taskInstructionKo || fmt.ibTaskInstruction}
+                    ”
                   </div>
                 )}
               </div>
@@ -825,29 +841,59 @@ export const QuestionDistributionPanel: React.FC<QuestionDistributionPanelProps>
           </p>
         </div>
 
-        <div className="inline-flex rounded-xl bg-slate-100 p-1 gap-1 shrink-0">
-          <button
-            type="button"
-            onClick={() => handleSwitchIbMode('auto')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-              !isIbCounts
-                ? 'bg-[#09396A] text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            ✨ 자동 균형 배분
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSwitchIbMode('counts')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-              isIbCounts
-                ? 'bg-[#09396A] text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            유형별 개수 지정 ({ibAllocated}/{params.itemCount})
-          </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {/* 발문 언어 선택 (한국어 번역 / 영어 원문) */}
+          <div className="inline-flex rounded-xl bg-slate-100 p-1 gap-1">
+            <button
+              type="button"
+              onClick={() => onChangeParams({ mcqPromptLanguage: 'ko' })}
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${
+                (params.mcqPromptLanguage || 'ko') !== 'en'
+                  ? 'bg-[#357DC7] text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+              title="모든 문항의 발문을 자연스러운 한국어로 출제합니다"
+            >
+              가 한국어 발문
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeParams({ mcqPromptLanguage: 'en' })}
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${
+                (params.mcqPromptLanguage || 'ko') === 'en'
+                  ? 'bg-[#357DC7] text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+              title="모든 문항의 발문을 영어로 출제합니다"
+            >
+              A 영어 발문
+            </button>
+          </div>
+
+          <div className="inline-flex rounded-xl bg-slate-100 p-1 gap-1">
+            <button
+              type="button"
+              onClick={() => handleSwitchIbMode('auto')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                !isIbCounts
+                  ? 'bg-[#09396A] text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              ✨ 자동 균형 배분
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSwitchIbMode('counts')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                isIbCounts
+                  ? 'bg-[#09396A] text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              유형별 개수 지정 ({ibAllocated}/{params.itemCount})
+            </button>
+          </div>
         </div>
       </div>
 

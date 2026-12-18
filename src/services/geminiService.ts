@@ -982,29 +982,29 @@ export async function generateListeningItems(
    - modelAnswer 작성 시 선택어(있어도 되고 없어도 되는 말)는 괄호 "( )"로, 동등하게 인정되는 대체 표현은 슬래시 "/"로 병기하세요 (예: "(1) (official) certification / registration").
    - rubricRows 각 단계에는 반드시 ① 허용 범위(Accept: 의미가 같은 다른 표현 및 의미를 해치지 않는 경미한 철자·문법 오류 허용)와 ② 불인정 사례(Do not accept: 의미가 달라지는 오철자, 핵심어가 빠진 불완전 답안, 대본에 등장한 함정 오답)를 구체적으로 명시하고, 최고 점수는 totalMarks와 일치시키세요.
    [A. IB DP English B Paper 2 Listening 공식 기출 핵심 유형 6종]
-   - ib_mcq_3 (IB 3지선다 선택형 — Choose the correct answer):
-     * IB Paper 2 표준에 따라 options 배열에 **정확히 3개의 선택지**(A, B, C에 해당, 앞에 A./B./C. 기호는 붙이지 말 것)를 작성하고 correctChoice는 1~3(1=A, 2=B, 3=C)으로 지정하세요.
-     * questionPrompt는 "Choose the correct answer." 안내와 함께 간결한 질문 또는 문장 완성형 줄기(예: "The speaker explains that the new schedule...")를 제시하세요.
+   - ib_mcq_3 (3지선다 선택형):
+     * options 배열에 **정확히 3개의 선택지**(A, B, C에 해당, 앞에 A./B./C. 기호는 붙이지 말 것)를 작성하고 correctChoice는 1~3(1=A, 2=B, 3=C)으로 지정하세요.
+     * questionPrompt는 사용자가 선택한 [전체 문항 발문 언어](한국어 발문 또는 영어 발문)에 맞춰 간결한 질문 또는 문장 완성형 발문을 제시하세요.
      * 3개 선지는 문법적 병렬 구조와 유사한 길이를 유지하며, 단순 어휘 일치가 아닌 패러프레이징·화자 태도·함축 추론을 평가하도록 오답 매력도를 높이세요.
-   - gap_poster (IB 노트·표·안내문 빈칸 완성형 — Complete the gaps, ≤3 words):
-     * questionPrompt에 IB 3단어 제한 규칙("Complete the following gaps. Use no more than three words for each gap." 또는 한국어 병기)을 명시하세요.
+   - gap_poster (노트·표·안내문 빈칸 완성형 — 3단어 이내):
+     * questionPrompt는 사용자가 선택한 [전체 문항 발문 언어]에 맞춰 3단어 제한 규칙을 명시하세요 (한국어 발문 시: "다음을 듣고, 빈칸 (1)~(3)에 들어갈 말을 각각 영어 3단어 이내로 쓰시오.", 영어 발문 시: "Complete the following gaps. Use no more than three words for each gap.").
      * stimulusTitle에 "[2026 ... Notice / Notes]" 등 제목을 쓰고, stimulusBody에 항목별 메모·안내문·요약표와 "[–1–]", "[–2–]", "[–3–]" 형태의 빈칸 3개를 구성하세요 (학생이 귀로 듣고 노트테이킹 가능한 친숙한 영어 어구로 정답 설계, 패러프레이징 활용).
-     * modelAnswer에 IB Markscheme 표기법으로 선택 허용 단어는 괄호(), 대체 정답은 슬래시(/)로 병기하세요 (예: "(1) (school) auditorium / main hall\\n(2) (online) form\\n(3) bring one question").
+     * modelAnswer에 선택 허용 단어는 괄호(), 대체 정답은 슬래시(/)로 병기하세요 (예: "(1) (school) auditorium / main hall\\n(2) (online) form\\n(3) bring one question").
      * rubricRows에 3점/2점/1점/0점의 4단계 세부 채점 기준 작성 (최고 점수는 totalMarks와 일치, 3단어 초과 시 오답 처리, 의미 전달을 해치지 않는 경미한 철자 오류 허용 여부 및 불인정 오답 예시 명시).
-   - ib_multi_true (IB 참인 진술 복수 선택형 — Choose the true statements):
-     * questionPrompt에 "Choose the two [또는 four] true statements."(또는 한국어 병기)를 명확히 지시하세요.
+   - ib_multi_true (참인 진술 복수 선택형):
+     * questionPrompt는 사용자가 선택한 [전체 문항 발문 언어]에 맞춰 참인 진술 선택 개수를 명확히 지시하세요 (한국어 발문 시: "다음을 듣고, 내용과 일치하는 참인 진술 2개(또는 4개)를 고르시오.", 영어 발문 시: "Choose the two [또는 four] true statements.").
      * stimulusTitle에 "[True Statements]" 등 제목을 쓰고, stimulusBody에 A.~E.(참 2개) 또는 A.~H.(참 4개)의 영문 진술문 목록을 "[  ] A. ..." 형태로 제시하세요.
      * modelAnswer에 정답 알파벳만 명확히 기재(예: "B, D" 또는 "A, C, E, G")하고, rubricRows에 맞춘 개수당 1점 기준의 부분점수 채점 기준표(최고 점수는 totalMarks와 일치, 초과 선택 감점 유의사항 포함)를 작성하세요.
-   - short_en (IB 영어 단답형 — Answer the following questions):
-     * questionPrompt에 "Answer the following questions."(또는 한국어 병기)를 쓰고, stimulusBody에 2~3개의 구체적 Wh-질문("(1) ...?\\n(2) ...?")을 제시하세요.
-     * modelAnswer에 각 소문항별 IB Markscheme 스타일 모범답안(Target / Accept / Do not accept 및 괄호 허용 어구 병기)을 작성하고, rubricRows에 다단계 채점 기준표(최고 점수는 totalMarks와 일치, 의미를 해치지 않는 경미한 철자·문법 오류 허용 및 핵심 수식어 누락 불허 명시)를 작성하세요.
-   - ib_speaker_match (IB 화자·관점 매칭 체크표 — Whose opinion?):
+   - short_en (영어 단답형):
+     * questionPrompt는 사용자가 선택한 [전체 문항 발문 언어]에 맞춰 작성하세요 (한국어 발문 시: "다음을 듣고, 아래 물음에 영어로 간결하게 답하시오.", 영어 발문 시: "Answer the following questions."). stimulusBody에 2~3개의 구체적 Wh-질문("(1) ...?\\n(2) ...?")을 제시하세요.
+     * modelAnswer에 각 소문항별 모범답안(Target / Accept / Do not accept 및 괄호 허용 어구 병기)을 작성하고, rubricRows에 다단계 채점 기준표(최고 점수는 totalMarks와 일치, 의미를 해치지 않는 경미한 철자·문법 오류 허용 및 핵심 수식어 누락 불허 명시)를 작성하세요.
+   - ib_speaker_match (화자·관점 매칭 체크표):
      * 반드시 두 화자(M, W — 대본에 이름 또는 역할 명시)가 의견·관점·경험을 나누는 대화·인터뷰·토론으로 대본을 작성하세요.
-     * questionPrompt에 "Tick [✓] one correct option for each statement." 등 지시문을 쓰고, stimulusTitle에 "[Whose opinion is it?]" 등 제목을 작성하세요.
+     * questionPrompt는 사용자가 선택한 [전체 문항 발문 언어]에 맞춰 작성하세요 (한국어 발문 시: "대화를 듣고, 각 진술에 해당하는 화자(남자/여자/둘 다)에 체크(✓)하시오.", 영어 발문 시: "Tick [✓] one correct option for each statement."). stimulusTitle에 "[Whose opinion is it?]" 등 제목을 작성하세요.
      * stimulusBody에 3~4개 진술문과 열 구분 표(예: "Statement | Speaker A (M) | Speaker B (W) | Both"와 각 행)를 제시하세요.
      * modelAnswer에 각 번호별 정답 화자(예: "(1) Speaker A  (2) Both  (3) Speaker B")를 기재하고 rubricRows에 항목당 1점 채점 기준표(최고 점수는 totalMarks와 일치)를 작성하세요.
-   - ib_match_info (IB 정보·문장 연결 매칭형 — Matching with extra distractors):
-     * questionPrompt에 "Match each item/first half (1–4) with the correct description/ending (A–F). There are two extra options you do not need."(또는 한국어 병기)를 명확히 지시하세요.
+   - ib_match_info (정보·문장 연결 매칭형):
+     * questionPrompt는 사용자가 선택한 [전체 문항 발문 언어]에 맞춰 작성하세요 (한국어 발문 시: "다음을 듣고, 각 항목(1~4)과 알맞은 설명(A~F)을 연결하시오. (사용하지 않는 보기 2개 포함)", 영어 발문 시: "Match each item/first half (1–4) with the correct description/ending (A–F). There are two extra options you do not need.").
      * stimulusTitle에 "[Match the Information / Sentence Halves]" 등 제목을 쓰고, stimulusBody에 좌측 항목 (1)~(4)와 우측 보기 A.~F.(정답 4개 + 여분 오답 2개)를 깔끔하게 구분하여 제시하세요.
      * modelAnswer에 각 번호별 정답 알파벳(예: "(1) C  (2) A  (3) F  (4) D")을 명확히 기재하고, rubricRows에 항목당 1점 기준의 부분점수 채점 기준표(최고 점수는 totalMarks와 일치)를 작성하세요.
    [B. IB 확장 · 사고력 서답 유형 3종]
@@ -1120,10 +1120,10 @@ export async function generateListeningItems(
 ${chunkFormatDescriptions}
 - [필수 준수] 문항별 배정 설계표:
 ${chunkBlueprintLines}
-- 객관식 보기 및 발문 언어 원칙: ${mcqOptionPolicySummary} / 발문 언어: ${
+- 객관식 보기 및 발문 언어 원칙: ${mcqOptionPolicySummary} / 전체 문항 발문(questionPrompt) 언어: ${
       (params.mcqPromptLanguage || 'ko') === 'en'
-        ? '영어(English) 발문'
-        : '한국어 발문 (기출·정기고사 표준)'
+        ? '영어(English) 발문 — 모든 문항(선택형·서답형 공통)의 questionPrompt를 자연스러운 영어 지시문으로 작성하세요.'
+        : '한국어 발문 (필수 준수) — 모든 문항(3지선다·빈칸·참인진술·단답·화자매칭·정보매칭·T/F근거·순서배열·5지선다 공통)의 questionPrompt를 영어 원문 지시문 대신 반드시 자연스러운 한국어로 번역·작성하세요! (예: "대화를 듣고, 가장 적절한 답을 고르시오.", "안내 방송을 듣고, 빈칸 (1)~(3)에 들어갈 말을 각각 영어 3단어 이내로 쓰시오.", "다음을 듣고, 내용과 일치하는 참인 진술 2개를 고르시오.", "대화를 듣고, 각 진술에 해당하는 화자(남자/여자/둘 다)에 체크(✓)하시오.")'
     }
 - 평가 기능(문항 유형) 배정 원칙: ${
       params.mode === 'std'
