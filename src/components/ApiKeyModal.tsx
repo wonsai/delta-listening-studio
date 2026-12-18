@@ -10,20 +10,22 @@ import {
   ChevronUp,
   ClipboardPaste,
   Clock,
-  Copy,
   ExternalLink,
   Eye,
   EyeOff,
   HelpCircle,
   KeyRound,
   Loader2,
-  MousePointerClick,
   Settings,
   ShieldCheck,
   Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
+import {
+  Step2GoogleStudioMockup,
+  Step3CreateAndCopyMockup,
+} from './ApiKeyTutorialMockups';
 import {
   GEMINI_MODEL_OPTIONS,
   getSavedModelPreference,
@@ -511,17 +513,16 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
               {/* STEP 2: Google AI Studio 접속 & 로그인 */}
               {tutorialStep === 2 && (
                 <div className="space-y-4">
-                  <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3.5">
-                    <div>
+                  <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1">
                       <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-[#EAF2FB] text-[#09396A]">
                         2단계 · 준비물: 구글(Gmail) 계정
                       </span>
-                      <h3 className="text-sm sm:text-base font-extrabold text-[#09396A] mt-1.5">
+                      <h3 className="text-sm sm:text-base font-extrabold text-[#09396A] mt-1">
                         Google AI Studio 사이트를 열고 로그인해 주세요
                       </h3>
-                      <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                        아래 파란 버튼을 누르면 새 탭에서 <strong>Google AI Studio</strong>가 열립니다.
-                        이 창은 그대로 두고 새 탭에서 로그인만 완료한 뒤 다시 돌아오시면 됩니다.
+                      <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
+                        오른쪽 버튼을 눌러 새 탭에서 로그인한 뒤, 처음 뜨는 약관 동의 창에서 아래 그림처럼 눌러 주세요.
                       </p>
                     </div>
 
@@ -529,38 +530,15 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
                       href="https://aistudio.google.com/app/apikey"
                       target="_blank"
                       rel="noreferrer"
-                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#09396A] hover:bg-[#0c4b8a] text-white text-sm font-extrabold shadow-sm transition"
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#09396A] hover:bg-[#0c4b8a] text-white text-xs sm:text-sm font-extrabold shadow-sm transition shrink-0"
                     >
                       <ExternalLink className="w-4 h-4" />
-                      Google AI Studio 열기 (새 창)
+                      Google AI Studio 열기
                     </a>
-
-                    <div className="pt-2 space-y-2 text-xs text-slate-700">
-                      <div className="flex items-start gap-2 bg-white p-3 rounded-xl border border-slate-200">
-                        <span className="w-5 h-5 rounded-full bg-[#EAF2FB] text-[#09396A] font-extrabold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
-                          1
-                        </span>
-                        <div>
-                          <strong className="text-slate-800">구글 계정 로그인</strong>
-                          <p className="text-[11px] text-slate-500 mt-0.5">
-                            평소 사용하시는 개인 Gmail 계정(<code className="font-mono">@gmail.com</code>)으로 로그인하는 것이 가장 원활합니다.
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-start gap-2 bg-white p-3 rounded-xl border border-slate-200">
-                        <span className="w-5 h-5 rounded-full bg-[#EAF2FB] text-[#09396A] font-extrabold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
-                          2
-                        </span>
-                        <div>
-                          <strong className="text-slate-800">처음 접속 시 약관 동의 팝업이 뜨면</strong>
-                          <p className="text-[11px] text-slate-500 mt-0.5">
-                            동의 체크박스를 선택한 뒤 파란색 <strong>Continue(계속)</strong> 또는 <strong>I accept</strong> 버튼을 눌러 주세요.
-                          </p>
-                        </div>
-                      </div>
-                    </div>
                   </div>
+
+                  {/* 실제 Google AI Studio 첫 접속·약관 동의 스크린샷 예시 */}
+                  <Step2GoogleStudioMockup />
 
                   <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5">
                     <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
@@ -568,14 +546,14 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
                       <div className="font-extrabold">학교·교육청 계정으로 접속이 안 되나요?</div>
                       <p className="text-[11px] leading-relaxed text-amber-800">
                         일부 학교 Google Workspace 계정은 관리자 정책으로 AI Studio 접근이 차단되어 있을 수 있습니다.
-                        이 경우 <strong>개인 Gmail 계정</strong>으로 전환해 로그인하시면 바로 발급받으실 수 있습니다.
+                        이 경우 <strong>개인 Gmail 계정(<code className="font-mono">@gmail.com</code>)</strong>으로 로그인하시면 바로 발급받으실 수 있습니다.
                       </p>
                     </div>
                   </div>
                 </div>
               )}
 
-              {/* STEP 3: 키 만들기 & 복사하기 (시각적 화면 안내 포함) */}
+              {/* STEP 3: 키 만들기 & 복사하기 (실제 화면 스크린샷 형태 안내) */}
               {tutorialStep === 3 && (
                 <div className="space-y-4">
                   <div>
@@ -583,93 +561,31 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
                       3단계 · 클릭 2번으로 발급 완료
                     </span>
                     <h3 className="text-sm sm:text-base font-extrabold text-[#09396A] mt-1.5">
-                      화면에서 [Create API key]를 누르고 키를 복사하세요
+                      아래 실제 화면 순서대로 API 키를 만들고 복사하세요
                     </h3>
                   </div>
 
-                  {/* Google AI Studio 화면 미니 미리보기 (초보자 직관용) */}
-                  <div className="rounded-2xl border border-slate-200 bg-slate-900 text-white overflow-hidden shadow-xs">
-                    <div className="px-3.5 py-2 bg-slate-800 border-b border-slate-700 flex items-center justify-between text-[11px]">
-                      <div className="flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded-full bg-rose-400/80" />
-                        <span className="w-2.5 h-2.5 rounded-full bg-amber-400/80" />
-                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-400/80" />
-                        <span className="ml-2 text-slate-300 font-semibold">
-                          Google AI Studio 화면 예시
-                        </span>
-                      </div>
-                      <span className="text-slate-400 font-mono text-[10px]">aistudio.google.com</span>
-                    </div>
+                  {/* 실제 Google AI Studio 라이트 테마 스크린샷 (화면 1: 생성 / 화면 2: 복사) */}
+                  <Step3CreateAndCopyMockup />
 
-                    <div className="p-3.5 sm:p-4 grid grid-cols-1 sm:grid-cols-12 gap-3 text-xs">
-                      {/* 좌측 메뉴 모형 */}
-                      <div className="sm:col-span-4 bg-slate-800/80 rounded-xl p-2.5 space-y-1.5 border border-slate-700">
-                        <div className="text-[10px] text-slate-400 font-semibold px-2">왼쪽 메뉴</div>
-                        <div className="px-2.5 py-1.5 rounded-lg bg-[#357DC7] text-white font-bold flex items-center justify-between">
-                          <span className="inline-flex items-center gap-1.5">
-                            <KeyRound className="w-3.5 h-3.5" />
-                            Get API key
-                          </span>
-                          <span className="text-[10px] bg-white/20 px-1.5 rounded">①</span>
-                        </div>
-                        <div className="px-2.5 py-1 text-[11px] text-slate-400">API keys 목록</div>
-                      </div>
-
-                      {/* 우측 본문 모형 */}
-                      <div className="sm:col-span-8 bg-slate-800/60 rounded-xl p-3 space-y-2.5 border border-slate-700">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold text-slate-200 text-xs">API Keys</span>
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-500 text-white text-[11px] font-extrabold ring-2 ring-amber-300">
-                            <MousePointerClick className="w-3 h-3" />
-                            Create API key
-                            <span className="bg-white/25 px-1 rounded text-[10px]">②</span>
-                          </span>
-                        </div>
-
-                        <div className="rounded-lg bg-slate-900/90 border border-slate-700 p-2.5 flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="text-[10px] text-slate-400">생성된 API 키</div>
-                            <div className="font-mono text-[11px] text-emerald-300 truncate">
-                              AIzaSyD9xK2m...8QpL4v
-                            </div>
-                          </div>
-                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-600 text-white text-[10px] font-extrabold shrink-0 ring-2 ring-amber-300">
-                            <Copy className="w-3 h-3" />
-                            복사 ③
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* 단계별 상세 텍스트 설명 */}
-                  <ol className="space-y-2 text-xs text-slate-700">
-                    <li className="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
-                      <span className="w-5 h-5 rounded-full bg-[#09396A] text-white text-[11px] font-extrabold flex items-center justify-center shrink-0 mt-0.5">
-                        1
-                      </span>
-                      <div>
-                        왼쪽 메뉴에서 <strong>Get API key</strong> (한국어 화면이면 <strong>API 키 가져오기</strong>)를 클릭합니다.
+                  {/* 단계별 요약 체크리스트 */}
+                  <ol className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs text-slate-700">
+                    <li className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+                      <div className="font-extrabold text-[#09396A] mb-0.5">① Get API key</div>
+                      <div className="text-[11px] text-slate-600">
+                        왼쪽 메뉴에서 <strong>Get API key</strong> 클릭
                       </div>
                     </li>
-                    <li className="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
-                      <span className="w-5 h-5 rounded-full bg-[#09396A] text-white text-[11px] font-extrabold flex items-center justify-center shrink-0 mt-0.5">
-                        2
-                      </span>
-                      <div>
-                        오른쪽 위의 파란색 <strong>Create API key</strong> (또는 <strong>API 키 만들기</strong>) 버튼을 누릅니다.
-                        <span className="block text-[11px] text-slate-500 mt-0.5">
-                          프로젝트 선택 창이 나오면 기본 프로젝트를 선택하거나 <strong>Create API key in new project</strong>를 클릭하세요.
-                        </span>
+                    <li className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+                      <div className="font-extrabold text-[#09396A] mb-0.5">②~③ Create API key</div>
+                      <div className="text-[11px] text-slate-600">
+                        파란 <strong>Create API key</strong> → 새 프로젝트 선택
                       </div>
                     </li>
-                    <li className="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
-                      <span className="w-5 h-5 rounded-full bg-[#09396A] text-white text-[11px] font-extrabold flex items-center justify-center shrink-0 mt-0.5">
-                        3
-                      </span>
-                      <div>
-                        화면에 <code className="font-mono font-bold text-[#09396A]">AIzaSy...</code>로 시작하는 긴 문자열이 생기면 옆의{' '}
-                        <strong>복사(Copy) 아이콘</strong>을 눌러 복사해 주세요.
+                    <li className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+                      <div className="font-extrabold text-[#09396A] mb-0.5">④ Copy(복사)</div>
+                      <div className="text-[11px] text-slate-600">
+                        <code className="font-mono font-bold">AIzaSy...</code> 옆 <strong>Copy</strong> 버튼 클릭
                       </div>
                     </li>
                   </ol>
