@@ -65,11 +65,11 @@ interface Step5AudioStudioProps {
   onUpdateItemAudio: (
     itemId: string,
     audioData: {
-      audioUrl: string;
-      audioBlob: Blob;
-      audioExt: '.mp3' | '.wav';
-      audioSizeBytes: number;
-      audioEngineLabel: string;
+      audioUrl?: string;
+      audioBlob?: Blob;
+      audioExt?: '.mp3' | '.wav';
+      audioSizeBytes?: number;
+      audioEngineLabel?: string;
       audioChimeBlob?: Blob;
       audioIntroBlob?: Blob;
       audioMainBlob?: Blob;
@@ -224,7 +224,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
       ...customClips.map((c) => c.id),
     ]);
     setTimelineOrder((prev) => {
-      const kept = prev.filter((id) => validIds.has(id));
+      const kept = Array.from(new Set(prev.filter((id) => validIds.has(id))));
       const keptSet = new Set(kept);
       const next = [...kept];
 
@@ -595,14 +595,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
       return next;
     });
     onUpdateItemAudio(item.id, {
-      audioUrl: item.audioUrl || URL.createObjectURL(item.audioBlob || chimeBlob),
-      audioBlob: item.audioBlob || chimeBlob,
-      audioExt: item.audioExt || '.mp3',
-      audioSizeBytes: item.audioSizeBytes || chimeBlob.size,
-      audioEngineLabel: item.audioEngineLabel || '차임벨 추가',
       audioChimeBlob: chimeBlob,
-      audioIntroBlob: item.audioIntroBlob,
-      audioMainBlob: item.audioMainBlob ?? item.audioBlob,
     });
     onSetCombinedAudio(null);
   };
@@ -631,14 +624,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
         return next;
       });
       onUpdateItemAudio(item.id, {
-        audioUrl: item.audioUrl || URL.createObjectURL(item.audioBlob || res.mainBlob),
-        audioBlob: item.audioBlob || res.mainBlob,
-        audioExt: item.audioExt || '.mp3',
-        audioSizeBytes: item.audioSizeBytes || res.mainBlob.size,
-        audioEngineLabel: item.audioEngineLabel || 'Gemini 원어민 TTS',
-        audioChimeBlob: item.audioChimeBlob,
         audioIntroBlob: res.mainBlob,
-        audioMainBlob: item.audioMainBlob ?? item.audioBlob,
       });
       onSetCombinedAudio(null);
     } catch (err) {

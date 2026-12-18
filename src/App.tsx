@@ -367,11 +367,11 @@ export const App: React.FC = () => {
   const handleUpdateItemAudio = (
     itemId: string,
     audioData: {
-      audioUrl: string;
-      audioBlob: Blob;
-      audioExt: '.mp3' | '.wav';
-      audioSizeBytes: number;
-      audioEngineLabel: string;
+      audioUrl?: string;
+      audioBlob?: Blob;
+      audioExt?: '.mp3' | '.wav';
+      audioSizeBytes?: number;
+      audioEngineLabel?: string;
       audioChimeBlob?: Blob;
       audioIntroBlob?: Blob;
       audioMainBlob?: Blob;
@@ -380,7 +380,7 @@ export const App: React.FC = () => {
     setItems((prev) =>
       prev.map((it) => {
         if (it.id !== itemId) return it;
-        if (it.audioUrl && it.audioUrl !== audioData.audioUrl) {
+        if (audioData.audioUrl && it.audioUrl && it.audioUrl !== audioData.audioUrl) {
           URL.revokeObjectURL(it.audioUrl);
         }
         return {
