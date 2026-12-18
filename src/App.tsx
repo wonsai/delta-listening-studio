@@ -32,6 +32,7 @@ import { Step2Parameters } from './components/Step2Parameters';
 import { Step3Editor } from './components/Step3Editor';
 import { Step4HwpxExport } from './components/Step4HwpxExport';
 import { Step5AudioStudio } from './components/Step5AudioStudio';
+import { ManualWebAssistModal } from './components/ManualWebAssistModal';
 
 function renumberItems(list: ListeningItem[]): ListeningItem[] {
   return list.map((it, idx) => ({
@@ -110,6 +111,7 @@ export const App: React.FC = () => {
   const initialKey = getSavedApiKey();
 
   const [hasEntered, setHasEntered] = useState<boolean>(false);
+  const [showManualWebModal, setShowManualWebModal] = useState<boolean>(false);
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>('select');
   const [audioStep, setAudioStep] = useState<1 | 2>(1);
   const [currentStep, setCurrentStep] = useState<number>(1);
@@ -311,6 +313,44 @@ export const App: React.FC = () => {
     if (generateAbortRef.current) {
       generateAbortRef.current.abort();
       generateAbortRef.current = null;
+    }
+  };
+
+  const handleImportManualWebItems = (generated: ListeningItem[]) => {
+    const prevCount = items.length;
+    const normalizedNew = generated.map((it) =>
+      prevCount > 0 ? { ...it, includeOperationGuide: false } : it
+    );
+    const merged = renumberItems([...items, ...normalizedNew]);
+    handleSetCombinedAudio(null);
+    setItems(merged);
+    setActiveIndex(prevCount);
+    setCurrentStep(3);
+
+    const reports = normalizedNew.map((it) =>
+      validateListeningItem(it, params.targetWordCount, {
+        schoolLevel: params.schoolLevel,
+        grade: params.grade,
+      })
+    );
+    const totalErrors = reports.reduce((s, r) => s + r.errorCount, 0);
+    const totalWarnings = reports.reduce((s, r) => s + r.warningCount, 0);
+    const countHeadline =
+      prevCount > 0
+        ? `기존 ${prevCount}문항에 ${normalizedNew.length}문항이 추가되어 총 ${merged.length}문항이 되었습니다!`
+        : `무료 AI 웹 결과에서 총 ${merged.length}문항을 불러왔습니다!`;
+
+    if (totalErrors > 0 || totalWarnings > 0) {
+      showNotice(
+        'info',
+        `${countHeadline} 자동 타당도 점검에서 오류 ${totalErrors}건 · 주의 ${totalWarnings}건이 감지되었습니다. 문항을 검토한 뒤 HWPX·음원으로 내보내세요.`,
+        8000
+      );
+    } else {
+      showNotice(
+        'success',
+        `${countHeadline} 듣기 타당도·구어체 자동 점검을 모두 통과했습니다! 바로 확인 후 HWPX·음원으로 내보낼 수 있습니다.`
+      );
     }
   };
 
@@ -943,6 +983,7 @@ export const App: React.FC = () => {
             existingItemCount={items.length}
             hasApiKey={Boolean(apiKey.trim())}
             onOpenApiKeyModal={() => setApiKeyModalSignal((s) => s + 1)}
+            onOpenManualWebAssist={() => setShowManualWebModal(true)}
           />
         )}
 
@@ -996,6 +1037,14 @@ export const App: React.FC = () => {
           />
         )}
       </main>
+
+      <ManualWebAssistModal
+        isOpen={showManualWebModal}
+        params={params}
+        existingItemCount={items.length}
+        onClose={() => setShowManualWebModal(false)}
+        onImportItems={handleImportManualWebItems}
+      />
 
       <footer className="border-t border-slate-200 bg-white py-4 px-4 sm:px-6 text-center text-xs text-slate-500">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">

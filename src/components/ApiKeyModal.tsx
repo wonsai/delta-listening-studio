@@ -507,6 +507,14 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
                       </p>
                     </div>
                   </div>
+
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-[#357DC7] shrink-0" />
+                    <span>
+                      <strong>API 키 발급이 번거로우신가요?</strong> 2단계 출제 화면의{' '}
+                      <strong className="text-emerald-700">[키 없이 출제 (복사·붙여넣기)]</strong> 버튼으로 ChatGPT·Gemini 무료 웹과도 바로 연동할 수 있습니다.
+                    </span>
+                  </div>
                 </div>
               )}
 

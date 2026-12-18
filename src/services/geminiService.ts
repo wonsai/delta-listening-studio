@@ -1578,3 +1578,216 @@ export async function generateAudioScriptsOnly(
     };
   });
 }
+
+/**
+ * API 키 없이 ChatGPT / Gemini / Claude 무료 웹 채팅에 붙여넣어 출제할 수 있는
+ * 독립 실행형 출제 프롬프트를 생성합니다.
+ */
+export function buildManualWebPrompt(params: GenerationParams): string {
+  const vocabMeta =
+    VOCAB_LEVELS.find((v) => v.id === params.vocabLevelId) || VOCAB_LEVELS[1];
+  const subjectMeta = getSubjectInfo(params.subject);
+  const slotPlan = buildItemSlotPlan(params);
+
+  const blueprintLines = slotPlan
+    .map((slot) => {
+      const fmtLabel =
+        QUESTION_FORMATS.find((f) => f.id === slot.format)?.shortBadge ||
+        slot.format;
+      const ttLabel =
+        TEXT_TYPES.find((t) => t.id === slot.textType)?.label || slot.textType;
+      const stdMeta =
+        params.mode === 'std'
+          ? STD_SKILLS.find((s) => s.value === slot.skill)
+          : undefined;
+      const skillTag = stdMeta
+        ? `[수능 ${stdMeta.csatNo} ${stdMeta.label || stdMeta.value}]`
+        : `[${slot.skill}]`;
+      const isMcq = slot.format === 'mcq_5' || slot.format === 'ib_mcq_3';
+      const mcqSpec = isMcq
+        ? ` | 발문언어=[${
+            slot.mcqPromptLang === 'en' ? '영어 발문' : '한국어 발문'
+          }] | 보기(①~⑤)언어=[${
+            slot.mcqOptionLang === 'en' ? '영어(숫자·기호) 보기' : '한국어 보기'
+          }]`
+        : ` | 발문언어=[${
+            (params.mcqPromptLanguage || 'ko') === 'en' ? '영어 발문' : '한국어 발문'
+          }]`;
+      return `  ${slot.itemNo}번: questionFormat="${slot.format}" (${fmtLabel}) | materialType="${ttLabel}" | 성취기준="${slot.standardText}" | skill=${skillTag} | directive="${slot.directive}"${mcqSpec}`;
+    })
+    .join('\n');
+
+  const difficultyGuide = buildDifficultyListeningGuide(
+    params.difficulty,
+    params.vocabLevelId,
+    params.schoolLevel,
+    params.grade
+  );
+
+  const uniqueFormats = Array.from(new Set(slotPlan.map((s) => s.format)));
+  const ibBlock =
+    params.mode === 'ib'
+      ? buildIbAlgorithmPromptBlock(
+          params.difficulty,
+          uniqueFormats,
+          params.schoolLevel,
+          params.grade
+        )
+      : '';
+
+  const topicText = params.selectedTopics.length
+    ? params.selectedTopics.join(', ')
+    : '학교생활, 여가·건강, 환경, 지역사회, 문화 등 문항 간 소재가 겹치지 않게 다양하게 배정';
+
+  return `당신은 대한민국 중·고등학교 영어듣기 평가 전문 출제위원 및 원어민 영어 대본 감수자입니다.
+아래 출제 사양과 [문항별 설계표]에 맞춰 **정확히 ${slotPlan.length}문항**을 출제하고, 반드시 맨 아래 지정된 **순수 JSON 형식(\`\`\`json ... \`\`\`)**으로만 출력해 주세요.
+
+[1. 기본 출제 사양]
+- 평가 체제: ${
+    params.mode === 'ib'
+      ? '확장·통합형 영어듣기 평가 (5지선다 · 빈칸 완성 · 참인 진술 · 단답형 · 화자/정보 매칭 등)'
+      : '수능형 영어듣기 평가 (5지선다 객관식)'
+  }
+- 학교급 / 학년 / 과목: ${params.schoolLevel}등학교 ${params.grade} / ${params.subject}
+- 평가 활용 방법: ${params.evalPurpose}
+- 목표 난이도: ${params.difficulty} (${difficultyGuide})
+- 어휘 수준: ${vocabMeta.label}${
+    subjectMeta ? ` (${subjectMeta.subject} 권장 어휘 ${subjectMeta.vocabWords.toLocaleString()}단어 이내)` : ''
+  } — ${vocabMeta.promptGuide}
+- 대본 목표 단어 수: 지문당 약 ${params.targetWordCount}단어 (허용 범위 ${Math.max(45, Math.round(params.targetWordCount * 0.88))}~${Math.round(params.targetWordCount * 1.12)}단어)
+- 소재([별표 1]): ${topicText}${params.selectedSubtopic ? ` / 세부: ${params.selectedSubtopic}` : ''}${
+    params.customTopicDetail ? ` / 구체 상황: ${params.customTopicDetail}` : ''
+  }${params.requiredWords.trim() ? `\n- 필수 포함 어휘: ${params.requiredWords}` : ''}${
+    params.selectedExpressions.length ? `\n- 의사소통 기능: ${params.selectedExpressions.join(', ')}` : ''
+  }${params.selectedStructures.length ? `\n- 언어 형식(구문): ${params.selectedStructures.join(', ')}` : ''}${
+    params.extraInstructions.trim() ? `\n- 교사 추가 요청: ${params.extraInstructions}` : ''
+  }
+
+[2. 필수 준수 문항별 설계표]
+${blueprintLines}
+
+[3. 절대 준수 출제 원칙]
+1) 자연스러운 원어민 구어체(Natural Spoken English)로 작성하며, 대화문은 반드시 "W: "(여자)와 "M: "(남자)로 시작하는 줄바꿈 형식으로 작성합니다. 단독 담화문은 W: 또는 M: 중 한 화자로 작성합니다.
+2) 학생에게는 대본이 제공되지 않으므로 발문·상자·선지에 "대본을 보고 / 지문을 읽고 / 윗글 / transcript / passage" 같은 읽기 평가 표현을 절대 쓰지 마세요.
+3) 5지선다(mcq_5, ib_mcq_3)는 options 배열에 정확히 5개 선택지(①~⑤ 기호 제외)를 넣고 correctChoice는 1~5 숫자로 지정하세요.
+4) 서답형(gap_poster, ib_multi_true, short_en, ib_speaker_match, ib_match_info, tf_justify, ib_order, short_kr)은 stimulusTitle·stimulusBody에 학생용 활동지/표/보기를 작성하고, modelAnswer·totalMarks·rubricRows(최고점=totalMarks)를 충실히 채우세요.
+${ibBlock ? `\n${ibBlock}\n` : ''}
+[4. 출력 형식 (반드시 아래 JSON 구조로만 출력 — 설명문 생략)]
+\`\`\`json
+{
+  "items": [
+    {
+      "questionFormat": "${slotPlan[0]?.format || 'mcq_5'}",
+      "materialType": "${slotPlan[0]?.textType || '대화문'}",
+      "achievementStandard": "${slotPlan[0]?.standardText || ''}",
+      "skill": "${slotPlan[0]?.skill || '목적'}",
+      "directive": "${slotPlan[0]?.directive || '파악'}",
+      "topic": "소재명",
+      "taskDescription": "문항 한 줄 요약",
+      "questionPrompt": "대화를 듣고, 가장 적절한 답을 고르시오.",
+      "stimulusTitle": "",
+      "stimulusBody": "",
+      "transcript": "W: Hi, Minho...\\nM: Oh, hi...",
+      "koreanTranslation": "여: 안녕, 민호야...\\n남: 어, 안녕...",
+      "options": ["보기1", "보기2", "보기3", "보기4", "보기5"],
+      "correctChoice": 1,
+      "modelAnswer": "",
+      "totalMarks": 3,
+      "rubricRows": [
+        { "level": "상", "score": 3, "criteria": "채점 기준 설명" }
+      ],
+      "keyVocab": "핵심 어휘 정리",
+      "explanation": "정답 및 오답 해설"
+    }
+  ]
+}
+\`\`\``;
+}
+
+/**
+ * 외부 무료 AI 웹(ChatGPT / Gemini / Claude)에서 복사해 온 응답 텍스트에서
+ * JSON을 안전하게 추출해 스튜디오 표준 ListeningItem 배열로 변환합니다.
+ */
+export function parseManualWebJsonResponse(
+  rawText: string,
+  params: GenerationParams
+): ListeningItem[] {
+  const trimmed = rawText.trim();
+  if (!trimmed) {
+    throw new Error('AI가 생성한 JSON 결과를 먼저 붙여넣어 주세요.');
+  }
+
+  // 1) ```json ... ``` 또는 ``` ... ``` 코드 블록 우선 추출
+  let candidate = trimmed;
+  const fencedMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fencedMatch && fencedMatch[1]) {
+    candidate = fencedMatch[1].trim();
+  } else {
+    // 2) 코드 블록이 없으면 가장 바깥쪽 { ... } 또는 [ ... ] 구간 추출
+    const firstBrace = trimmed.indexOf('{');
+    const firstBracket = trimmed.indexOf('[');
+    let startIdx = -1;
+    let endIdx = -1;
+    if (firstBrace !== -1 && (firstBracket === -1 || firstBrace < firstBracket)) {
+      startIdx = firstBrace;
+      endIdx = trimmed.lastIndexOf('}');
+    } else if (firstBracket !== -1) {
+      startIdx = firstBracket;
+      endIdx = trimmed.lastIndexOf(']');
+    }
+    if (startIdx !== -1 && endIdx > startIdx) {
+      candidate = trimmed.slice(startIdx, endIdx + 1).trim();
+    }
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(candidate);
+  } catch {
+    // 스마트 따옴표 / 후행 쉼표 보정 후 재시도
+    const sanitized = candidate
+      .replace(/[“”]/g, '"')
+      .replace(/[‘’]/g, "'")
+      .replace(/,\s*([}\]])/g, '$1');
+    try {
+      parsed = JSON.parse(sanitized);
+    } catch {
+      throw new Error(
+        'JSON 형식을 인식하지 못했습니다. AI 응답에서 ```json 으로 시작하는 코드 블록 전체를 복사했는지 확인해 주세요.'
+      );
+    }
+  }
+
+  let rawItems: Record<string, unknown>[] = [];
+  if (Array.isArray(parsed)) {
+    rawItems = parsed as Record<string, unknown>[];
+  } else if (
+    parsed &&
+    typeof parsed === 'object' &&
+    Array.isArray((parsed as { items?: unknown }).items)
+  ) {
+    rawItems = (parsed as { items: Record<string, unknown>[] }).items;
+  } else if (parsed && typeof parsed === 'object' && 'transcript' in parsed) {
+    rawItems = [parsed as Record<string, unknown>];
+  }
+
+  if (rawItems.length === 0) {
+    throw new Error(
+      'JSON 안에 문항 목록("items")이 비어 있습니다. AI에게 다시 생성을 요청해 주세요.'
+    );
+  }
+
+  const slotPlan = buildItemSlotPlan(params);
+  return rawItems.map((raw, idx) => {
+    const slot = slotPlan[idx];
+    const enrichedRaw: Record<string, unknown> = {
+      ...raw,
+      questionFormat: raw.questionFormat || slot?.format,
+      achievementStandard: raw.achievementStandard || slot?.standardText,
+      skill: raw.skill || slot?.skill,
+      directive: raw.directive || slot?.directive,
+      materialType: raw.materialType || slot?.textType,
+    };
+    return normalizeGeneratedItem(enrichedRaw, idx, params, slot?.standardText);
+  });
+}

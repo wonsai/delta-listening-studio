@@ -21,6 +21,7 @@ import {
   KeyRound,
   Square,
   Check,
+  ClipboardCopy,
 } from 'lucide-react';
 import {
   DifficultyLevel,
@@ -61,6 +62,7 @@ interface Step2Props {
   existingItemCount?: number;
   hasApiKey?: boolean;
   onOpenApiKeyModal?: () => void;
+  onOpenManualWebAssist?: () => void;
 }
 
 type WizardStep = 1 | 2 | 3 | 4;
@@ -130,6 +132,7 @@ export const Step2Parameters: React.FC<Step2Props> = ({
   existingItemCount = 0,
   hasApiKey = true,
   onOpenApiKeyModal,
+  onOpenManualWebAssist,
 }) => {
   const [wizardStep, setWizardStep] = useState<WizardStep>(1);
   const [showMcqMapping, setShowMcqMapping] = useState(false);
@@ -1666,18 +1669,30 @@ export const Step2Parameters: React.FC<Step2Props> = ({
         {!hasApiKey && !generateError && !generating && (
           <div className="rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
             <span className="font-semibold">
-              AI 자동 출제를 사용하려면 Gemini API 키가 필요합니다. (키 없이도 <b>직접 문항 편집</b>으로 작성 가능)
+              API 키가 없어도 <b>무료 AI 웹(ChatGPT·Gemini) 복사·붙여넣기</b> 또는 <b>직접 문항 편집</b>으로 바로 출제할 수 있어요.
             </span>
-            {onOpenApiKeyModal && (
-              <button
-                type="button"
-                onClick={onOpenApiKeyModal}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold shrink-0 transition"
-              >
-                <KeyRound className="w-3.5 h-3.5" />
-                API 키 입력
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+              {onOpenManualWebAssist && (
+                <button
+                  type="button"
+                  onClick={onOpenManualWebAssist}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-300 font-bold transition"
+                >
+                  <ClipboardCopy className="w-3.5 h-3.5" />
+                  키 없이 출제하기
+                </button>
+              )}
+              {onOpenApiKeyModal && (
+                <button
+                  type="button"
+                  onClick={onOpenApiKeyModal}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold transition"
+                >
+                  <KeyRound className="w-3.5 h-3.5" />
+                  API 키 입력
+                </button>
+              )}
+            </div>
           </div>
         )}
 
@@ -1753,6 +1768,19 @@ export const Step2Parameters: React.FC<Step2Props> = ({
                     {wizardStep === 2 && '다음: 소재 · 어휘 정하기'}
                     {wizardStep === 3 && '세부 교육과정 설정 (선택)'}
                     <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+
+                {onOpenManualWebAssist && (
+                  <button
+                    type="button"
+                    disabled={generating}
+                    onClick={onOpenManualWebAssist}
+                    title="API 키 없이 프롬프트를 복사해 ChatGPT·Gemini·Claude 무료 웹에서 출제한 뒤 결과를 불러옵니다"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-extrabold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition disabled:opacity-60"
+                  >
+                    <ClipboardCopy className="w-3.5 h-3.5" />
+                    키 없이 출제 (복사·붙여넣기)
                   </button>
                 )}
 
