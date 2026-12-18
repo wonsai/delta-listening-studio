@@ -317,13 +317,17 @@ export const App: React.FC = () => {
         },
         abortController.signal
       );
-      revokeItemAudioUrls(items);
-      const numbered = renumberItems(generated);
-      setItems(numbered);
-      setActiveIndex(0);
+      const prevCount = items.length;
+      const normalizedNew = generated.map((it) =>
+        prevCount > 0 ? { ...it, includeOperationGuide: false } : it
+      );
+      const merged = renumberItems([...items, ...normalizedNew]);
+      handleSetCombinedAudio(null);
+      setItems(merged);
+      setActiveIndex(prevCount);
       setCurrentStep(3);
 
-      const reports = numbered.map((it) =>
+      const reports = normalizedNew.map((it) =>
         validateListeningItem(it, params.targetWordCount, {
           schoolLevel: params.schoolLevel,
           grade: params.grade,
@@ -332,16 +336,21 @@ export const App: React.FC = () => {
       const totalErrors = reports.reduce((s, r) => s + r.errorCount, 0);
       const totalWarnings = reports.reduce((s, r) => s + r.warningCount, 0);
 
+      const countHeadline =
+        prevCount > 0
+          ? `기존 ${prevCount}문항에 ${normalizedNew.length}문항이 추가되어 총 ${merged.length}문항이 되었습니다!`
+          : `총 ${merged.length}문항이 출제되었습니다!`;
+
       if (totalErrors > 0 || totalWarnings > 0) {
         showNotice(
           'info',
-          `총 ${numbered.length}문항이 출제되었습니다! 자동 타당도 점검에서 오류 ${totalErrors}건 · 주의 ${totalWarnings}건이 감지되었습니다. 상단 [AI 원어민·타당도 자동 교정] 버튼으로 한 번에 정리할 수 있습니다.`,
+          `${countHeadline} 새로 생성된 문항의 자동 타당도 점검에서 오류 ${totalErrors}건 · 주의 ${totalWarnings}건이 감지되었습니다. 상단 [AI 원어민·타당도 자동 교정] 버튼으로 한 번에 정리할 수 있습니다.`,
           8000
         );
       } else {
         showNotice(
           'success',
-          `총 ${numbered.length}문항이 출제되었으며, 듣기 타당도·구어체 자동 점검을 모두 통과했습니다! 바로 확인 후 음원·HWPX로 내보낼 수 있습니다.`
+          `${countHeadline} 새로 생성된 문항이 듣기 타당도·구어체 자동 점검을 모두 통과했습니다! 바로 확인 후 음원·HWPX로 내보낼 수 있습니다.`
         );
       }
     } catch (err) {
@@ -832,6 +841,7 @@ export const App: React.FC = () => {
             generateElapsedSec={generateElapsedSec}
             statusMessage={statusMessage}
             generateError={generateError}
+            existingItemCount={items.length}
             hasApiKey={Boolean(apiKey.trim())}
             onOpenApiKeyModal={() => setApiKeyModalSignal((s) => s + 1)}
           />

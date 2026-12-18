@@ -57,6 +57,7 @@ interface Step2Props {
   generateElapsedSec?: number;
   statusMessage: string;
   generateError?: string | null;
+  existingItemCount?: number;
   hasApiKey?: boolean;
   onOpenApiKeyModal?: () => void;
 }
@@ -124,6 +125,7 @@ export const Step2Parameters: React.FC<Step2Props> = ({
   generateElapsedSec = 0,
   statusMessage,
   generateError,
+  existingItemCount = 0,
   hasApiKey = true,
   onOpenApiKeyModal,
 }) => {
@@ -2138,8 +2140,21 @@ export const Step2Parameters: React.FC<Step2Props> = ({
           ) : (
             <div className="space-y-0.5">
               <div className="text-xs font-bold text-slate-800">
-                출제 준비 완료: {params.grade} {params.subject} · 총{' '}
-                {params.itemCount}문항
+                {existingItemCount > 0 ? (
+                  <>
+                    누적 출제 준비: 기존{' '}
+                    <span className="text-[#09396A]">{existingItemCount}문항</span>{' '}
+                    유지 + 신규 {params.itemCount}문항 추가 → 총{' '}
+                    <span className="text-[#357DC7]">
+                      {existingItemCount + params.itemCount}문항
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    출제 준비 완료: {params.grade} {params.subject} · 총{' '}
+                    {params.itemCount}문항
+                  </>
+                )}
               </div>
               <div className="text-[11px] text-slate-500">
                 {params.mode === 'std' ? (
@@ -2214,6 +2229,8 @@ export const Step2Parameters: React.FC<Step2Props> = ({
             )}
             {generating
               ? `AI 문항 자동 출제 중... (${generateElapsedSec}초)`
+              : existingItemCount > 0
+              ? `✨ 기존 ${existingItemCount}문항에 ${params.itemCount}문항 추가 출제`
               : `✨ AI 문항 자동 출제하기 (${params.itemCount}문항)`}
           </button>
         </div>
