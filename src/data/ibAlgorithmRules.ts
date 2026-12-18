@@ -94,12 +94,12 @@ export const IB_FORMAT_SPECS: Partial<Record<QuestionFormatType, IbFormatAlgorit
   ib_mcq_3: {
     id: 'ib_mcq_3',
     ibTierOrder: 1,
-    expectedOptionCount: 3,
+    expectedOptionCount: 5,
     requiresMarkschemeAcceptReject: false,
     officialStemEn: 'Choose the correct answer.',
     officialStemKo: '들은 내용을 바탕으로 가장 적절한 답을 고르시오.',
     designMechanics:
-      'IB 표준 A/B/C 3지선다. 3개 선지는 동일한 문법 구조와 유사한 길이를 유지하며, 질문형 또는 문장 완성형 줄기를 사용. 단순 어휘 일치가 아니라 패러프레이징·태도·함축을 평가.',
+      '5지선다 객관식(①~⑤). 5개 선지는 동일한 문법 구조와 유사한 길이를 유지하며, 질문형 또는 문장 완성형 줄기를 사용. 단순 어휘 일치가 아니라 패러프레이징·태도·함축을 평가.',
   },
   ib_multi_true: {
     id: 'ib_multi_true',

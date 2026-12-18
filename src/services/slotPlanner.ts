@@ -597,8 +597,8 @@ export function buildItemSlotPlan(params: GenerationParams): ItemSlotSpec[] {
 
     const mcqOptionStyleHint = isIb3
       ? mcqOptionLang === 'en'
-        ? 'IB Paper 2 표준 A/B/C 3지선다 영어 선택지 3개 (문장 완성형 또는 간결한 구/절, 병렬 구조 엄수)'
-        : 'IB 3지선다 한국어 선택지 3개 (문장 구조와 길이가 균일한 병렬 구조)'
+        ? '5지선다(①~⑤) 영어 선택지 5개 (문장 완성형 또는 간결한 구/절, 병렬 구조 엄수)'
+        : '5지선다(①~⑤) 한국어 선택지 5개 (문장 구조와 길이가 균일한 병렬 구조)'
       : p.matchedSkillMeta
       ? mcqOptionLang === 'en'
         ? p.matchedSkillMeta.optionStyleHintEn

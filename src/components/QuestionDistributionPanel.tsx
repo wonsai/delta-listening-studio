@@ -50,7 +50,7 @@ const IB_QUICK_SETS: Array<{
   {
     id: 'ib_paper2_balanced',
     label: '핵심 6유형 균형',
-    hint: '3지선다 · 빈칸(≤3단어) · 참인진술 · 화자/정보매칭 · 단답',
+    hint: '5지선다 · 빈칸(≤3단어) · 참인진술 · 화자/정보매칭 · 단답',
   },
   {
     id: 'ib_constructed_focus',
@@ -60,7 +60,7 @@ const IB_QUICK_SETS: Array<{
   {
     id: 'ib_dialogue_inference',
     label: '대화·토론 추론형',
-    hint: '화자 매칭 · 참인 진술 · 3지선다 · T/F+근거',
+    hint: '화자 매칭 · 참인 진술 · 5지선다 · T/F+근거',
   },
   {
     id: 'ib_daegu_hybrid',
@@ -713,7 +713,7 @@ export const QuestionDistributionPanel: React.FC<QuestionDistributionPanelProps>
                           : 'bg-blue-100 text-[#09396A]'
                       }`}
                     >
-                      {fmt.isConstructed ? '서답형' : '3지선다'}
+                      {fmt.isConstructed ? '서답형' : '5지선다'}
                     </span>
                   </div>
                   {(fmt.taskInstructionKo || fmt.ibTaskInstruction) && (
@@ -768,7 +768,7 @@ export const QuestionDistributionPanel: React.FC<QuestionDistributionPanelProps>
                         : 'bg-blue-100 text-[#09396A]'
                     }`}
                   >
-                    {fmt.isConstructed ? '서답형' : '3지선다'}
+                    {fmt.isConstructed ? '서답형' : '5지선다'}
                   </span>
                 </div>
                 {(fmt.taskInstructionKo || fmt.ibTaskInstruction) && (
@@ -837,7 +837,7 @@ export const QuestionDistributionPanel: React.FC<QuestionDistributionPanelProps>
             </h3>
           </div>
           <p className="text-[11px] text-slate-500 mt-1">
-            핵심 6유형(3지선다 · 3단어 빈칸 · 참인 진술 · 영어 단답 · 화자 매칭 · 정보/문장 매칭)과 확장 사고력 서답 3유형을 문항 수에 맞춰 정교하게 배분합니다.
+            핵심 6유형(5지선다 · 3단어 빈칸 · 참인 진술 · 영어 단답 · 화자 매칭 · 정보/문장 매칭)과 확장 사고력 서답 3유형을 문항 수에 맞춰 정교하게 배분합니다.
           </p>
         </div>
 
@@ -966,7 +966,7 @@ export const QuestionDistributionPanel: React.FC<QuestionDistributionPanelProps>
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-blue-200/60 text-[11px]">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 font-bold text-slate-700">
-              3지선다 {ibMcqSlotCount} · 서답형 {ibConstructedSlotCount}
+              5지선다 {ibMcqSlotCount} · 서답형 {ibConstructedSlotCount}
             </span>
             <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 font-bold text-[#09396A]">
               핵심 유형 비중 {paper2Pct}% ({ibPaper2SlotCount}/{slotPreview.length})

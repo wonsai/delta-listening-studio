@@ -506,7 +506,7 @@ export const App: React.FC = () => {
       questionPrompt: '',
       stimulusTitle: '',
       stimulusBody: '',
-      options: questionFormat === 'ib_mcq_3' ? ['', '', ''] : ['', '', '', '', ''],
+      options: ['', '', '', '', ''],
       isConstructedResponse: isConstructed,
       correctChoice: 1,
       modelAnswer: '',

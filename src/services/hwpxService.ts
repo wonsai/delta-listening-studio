@@ -615,16 +615,13 @@ export async function buildMasterSpecHwpx(
         });
     }
 
-    // 선택지 (IB 3지선다 A/B/C 또는 5지선다 ①~⑤)
+    // 선택지 (5지선다 ①~⑤)
     if (!item.isConstructedResponse) {
-      const isIb3 = item.questionFormat === 'ib_mcq_3';
-      const maxChoices = isIb3 ? 3 : 5;
-      const prefixes = isIb3 ? IB_CHOICE_LETTERS : CIRCLED_NUMS;
-      item.options.slice(0, maxChoices).forEach((opt, oIdx) => {
+      item.options.slice(0, 5).forEach((opt, oIdx) => {
         if (opt.trim()) {
           questionBlocks.push({
             kind: 'text',
-            text: `${prefixes[oIdx]} ${opt.trim()}`,
+            text: `${CIRCLED_NUMS[oIdx]} ${opt.trim()}`,
             charPrId: st.charBody,
             paraPrId: st.paraLeft,
           });
@@ -666,13 +663,11 @@ export async function buildMasterSpecHwpx(
           });
         }
         if (sq.format === 'mcq_5' || sq.format === 'ib_mcq_3') {
-          const sqPrefixes = sq.format === 'ib_mcq_3' ? IB_CHOICE_LETTERS : CIRCLED_NUMS;
-          const sqMax = sq.format === 'ib_mcq_3' ? 3 : 5;
-          (sq.options || []).slice(0, sqMax).forEach((opt, oIdx) => {
+          (sq.options || []).slice(0, 5).forEach((opt, oIdx) => {
             if (opt.trim()) {
               questionBlocks.push({
                 kind: 'text',
-                text: `  ${sqPrefixes[oIdx]} ${opt.trim()}`,
+                text: `  ${CIRCLED_NUMS[oIdx]} ${opt.trim()}`,
                 charPrId: st.charBody,
                 paraPrId: st.paraLeft,
               });
@@ -775,10 +770,7 @@ export async function buildMasterSpecHwpx(
         },
       });
     } else {
-      const answerText =
-        item.questionFormat === 'ib_mcq_3'
-          ? `정답: ${IB_CHOICE_CODES[item.correctChoice - 1] || item.correctChoice}`
-          : `정답: ${item.correctChoice}번 (${CIRCLED_NUMS[item.correctChoice - 1] || ''})`;
+      const answerText = `정답: ${item.correctChoice}번 (${CIRCLED_NUMS[item.correctChoice - 1] || ''})`;
       gradingBlocks.push({
         kind: 'text',
         text: answerText,
@@ -916,18 +908,6 @@ function estimateSingleItemHeightHwpUnit(item: ListeningItem): number {
 
   if (item.isConstructedResponse) {
     h += 2 * LINE_H; // 답안 메모 여백
-  } else if (item.questionFormat === 'ib_mcq_3') {
-    const opts3 = item.options.slice(0, 3);
-    const maxW = opts3.reduce((acc, cur) => Math.max(acc, visualWidthUnits(cur)), 0);
-    if (maxW <= 12.0) {
-      h += LINE_H;
-    } else {
-      const optLines = opts3.reduce((sum, opt) => {
-        const w = visualWidthUnits(opt) + 4;
-        return sum + Math.max(1, Math.ceil(w / (COL_LINE_CHARS - 2)));
-      }, 0);
-      h += optLines * LINE_H;
-    }
   } else {
     const layout = classifyOptionRowLayout(item.options);
     if (layout === 1) h += LINE_H;
@@ -1794,7 +1774,7 @@ export async function buildOfficialExamHwpx(
       appendStimulusBox(sub.stimulusTitle || '', sub.stimulusBody || '');
     }
     if (sub.format === 'mcq_5' || sub.format === 'ib_mcq_3') {
-      appendMcqOptions(sub.options, sub.format === 'ib_mcq_3' ? 3 : 5);
+      appendMcqOptions(sub.options, 5);
     } else {
       sec1El.appendChild(createHpPara(doc1, '2', '0', [{ charPrId: '32', text: '' }]));
     }
@@ -1850,7 +1830,7 @@ export async function buildOfficialExamHwpx(
 
     // 선택지 또는 서답형 풀이 여백
     if (!item.isConstructedResponse) {
-      appendMcqOptions(item.options, item.questionFormat === 'ib_mcq_3' ? 3 : 5);
+      appendMcqOptions(item.options, 5);
     } else {
       // 서답형 문항 아래 답안 메모 여백 (자동번호가 증가하지 않도록 기본 바탕글 문단 사용)
       sec1El.appendChild(createHpPara(doc1, '2', '0', [{ charPrId: '32', text: '' }]));
@@ -2051,8 +2031,6 @@ export async function buildAnswerKeyHwpx(
       sec,
       it.isConstructedResponse
         ? '서답형'
-        : it.questionFormat === 'ib_mcq_3'
-        ? '3지선다 선택형'
         : '5지선다 선택형',
       { charPrId: st.charBody, paraPrId: st.paraCenter, borderFillId: st.bfBasic }
     );
@@ -2066,8 +2044,6 @@ export async function buildAnswerKeyHwpx(
       sec,
       it.isConstructedResponse
         ? it.modelAnswer || '-'
-        : it.questionFormat === 'ib_mcq_3'
-        ? `${IB_CHOICE_CODES[it.correctChoice - 1] || it.correctChoice}`
         : `${CIRCLED_NUMS[it.correctChoice - 1] || ''} (${it.correctChoice}번)`,
       {
         charPrId: st.charBodyBold,
@@ -2127,8 +2103,6 @@ export async function buildAnswerKeyHwpx(
           ansLines.push(`  - ${rr.scoreLabel}: ${rr.criteria}`);
         });
       }
-    } else if (it.questionFormat === 'ib_mcq_3') {
-      ansLines.push(`[정답] ${IB_CHOICE_CODES[it.correctChoice - 1] || it.correctChoice}`);
     } else {
       ansLines.push(`[정답] ${it.correctChoice}번 (${CIRCLED_NUMS[it.correctChoice - 1] || ''})`);
     }
@@ -2139,10 +2113,8 @@ export async function buildAnswerKeyHwpx(
       ansLines.push('\n[복합 소문항 정답 · 채점 기준]');
       it.subQuestions.forEach((sq) => {
         const sqAns =
-          sq.format === 'mcq_5'
+          sq.format === 'mcq_5' || sq.format === 'ib_mcq_3'
             ? `${sq.correctChoice || 1}번 (${CIRCLED_NUMS[(sq.correctChoice || 1) - 1] || ''})`
-            : sq.format === 'ib_mcq_3'
-            ? `${IB_CHOICE_CODES[(sq.correctChoice || 1) - 1] || sq.correctChoice || 1}`
             : sq.modelAnswer || '-';
         ansLines.push(`  (${sq.subNo}) [${sq.totalMarks || 2}점] ${sqAns}`);
         if (sq.explanation?.trim()) {

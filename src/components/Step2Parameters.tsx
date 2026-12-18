@@ -313,7 +313,7 @@ export const Step2Parameters: React.FC<Step2Props> = ({
             id: 'ib_paper2_core',
             title: '확장·통합 핵심 (추천)',
             badge: '4문항 · 중',
-            desc: '3지선다 · 노트 빈칸 · 참인 진술 · 화자 매칭',
+            desc: '5지선다 · 노트 빈칸 · 참인 진술 · 화자 매칭',
             patch: {
               itemCount: 4,
               difficulty: '중',
@@ -362,7 +362,7 @@ export const Step2Parameters: React.FC<Step2Props> = ({
             id: 'ib_daegu_hybrid',
             title: '핵심 + 우리말 서술 혼합',
             badge: '4문항 · 중',
-            desc: '3지선다 · 노트 빈칸 · 참인 진술 · 우리말 서술',
+            desc: '5지선다 · 노트 빈칸 · 참인 진술 · 우리말 서술',
             patch: {
               itemCount: 4,
               difficulty: '중',

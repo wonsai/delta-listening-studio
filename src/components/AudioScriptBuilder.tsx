@@ -6,6 +6,7 @@ import {
   ArrowUp,
   ArrowDown,
   Copy,
+  Compass,
   Headphones,
   KeyRound,
   Loader2,
@@ -17,7 +18,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { ListeningItem, VocabLevelId } from '../types/assessment';
-import { TEXT_TYPES, VOCAB_LEVELS } from '../data/taxonomy';
+import { TEXT_TYPES, TOPICS, VOCAB_LEVELS } from '../data/taxonomy';
 import { DEFAULT_OPERATION_GUIDE } from '../data/sampleItems';
 import { generateAudioScriptsOnly } from '../services/geminiService';
 import {
@@ -99,7 +100,13 @@ export const AudioScriptBuilder: React.FC<AudioScriptBuilderProps> = ({
   const [aiVocabLevel, setAiVocabLevel] = useState<VocabLevelId>('high1_common');
   const [aiTextType, setAiTextType] = useState<string>('대화문');
   const [aiWordCount, setAiWordCount] = useState<number>(110);
+  const [aiSelectedTopics, setAiSelectedTopics] = useState<string[]>([]);
+  const [aiSelectedSubtopic, setAiSelectedSubtopic] = useState<string>('');
   const [aiTopicPrompt, setAiTopicPrompt] = useState<string>('');
+
+  const matchingSubtopics = TOPICS.filter((t) =>
+    aiSelectedTopics.includes(t.value)
+  ).flatMap((t) => t.subtopics.map((sub) => ({ ...sub, parentTopic: t.value })));
 
   const [generating, setGenerating] = useState<boolean>(false);
   const [statusMsg, setStatusMsg] = useState<string>('');
@@ -232,6 +239,17 @@ export const AudioScriptBuilder: React.FC<AudioScriptBuilderProps> = ({
     setStatusMsg('AI가 원어민 구어체 영어 대본을 작성하고 있습니다...');
 
     try {
+      const topicParts: string[] = [];
+      if (aiSelectedTopics.length > 0) {
+        topicParts.push(`2022 개정 교육과정 [별표 1] 소재 범주: ${aiSelectedTopics.join(', ')}`);
+      }
+      if (aiSelectedSubtopic) {
+        topicParts.push(`세부 소범주: ${aiSelectedSubtopic}`);
+      }
+      if (aiTopicPrompt.trim()) {
+        topicParts.push(`구체적 상황/주제: ${aiTopicPrompt.trim()}`);
+      }
+
       const created = await generateAudioScriptsOnly(
         apiKey,
         {
@@ -239,7 +257,7 @@ export const AudioScriptBuilder: React.FC<AudioScriptBuilderProps> = ({
           vocabLevelId: aiVocabLevel,
           textType: aiTextType,
           targetWordCount: aiWordCount,
-          topicPrompt: aiTopicPrompt,
+          topicPrompt: topicParts.join(' / '),
         },
         (msg) => setStatusMsg(msg),
         ctrl.signal
@@ -701,17 +719,103 @@ export const AudioScriptBuilder: React.FC<AudioScriptBuilderProps> = ({
             </div>
           </div>
 
-          {/* 5) 주제/상황 입력 */}
-          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-            <label className="block text-xs font-extrabold text-slate-800">
-              ⑤ 원하는 주제 · 상황{' '}
-              <span className="font-normal text-slate-400">(선택 · 비워 두면 일상/학교 주제로 자동 작성)</span>
-            </label>
+          {/* 5) 교육과정 소재([별표 1]) 선택 + 주제/상황 직접 입력 */}
+          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="text-xs font-extrabold text-slate-800 inline-flex items-center gap-1.5">
+                <Compass className="w-3.5 h-3.5 text-[#09396A]" />
+                ⑤ 교육과정 소재 ([별표 1] 9대 범주) 및 주제·상황
+              </label>
+              <span className="text-[11px] text-slate-500">
+                {aiSelectedTopics.length === 0
+                  ? '자동 다양화 (권장)'
+                  : `${aiSelectedTopics.length}개 소재 선택됨`}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setAiSelectedTopics([]);
+                  setAiSelectedSubtopic('');
+                }}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                  aiSelectedTopics.length === 0
+                    ? 'bg-[#09396A] text-white border-[#09396A]'
+                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                ✨ 전체 자동 다양화
+              </button>
+              {TOPICS.map((tp) => {
+                const selected = aiSelectedTopics.includes(tp.value);
+                return (
+                  <button
+                    key={tp.value}
+                    type="button"
+                    title={tp.description}
+                    onClick={() => {
+                      setAiSelectedTopics((prev) => {
+                        const next = prev.includes(tp.value)
+                          ? prev.filter((v) => v !== tp.value)
+                          : [...prev, tp.value];
+                        if (next.length === 0) setAiSelectedSubtopic('');
+                        return next;
+                      });
+                    }}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                      selected
+                        ? 'bg-[#357DC7] text-white border-[#357DC7]'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {tp.value}
+                  </button>
+                );
+              })}
+            </div>
+
+            {matchingSubtopics.length > 0 && (
+              <div className="pt-1 space-y-1.5">
+                <span className="block text-[11px] font-bold text-slate-600">
+                  세부 소범주 지정 (선택)
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setAiSelectedSubtopic('')}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] border ${
+                      !aiSelectedSubtopic
+                        ? 'bg-[#EAF2FB] text-[#09396A] border-[#357DC7] font-bold'
+                        : 'bg-white text-slate-600 border-slate-200'
+                    }`}
+                  >
+                    자동 선택
+                  </button>
+                  {matchingSubtopics.map((sub) => (
+                    <button
+                      key={`${sub.parentTopic}-${sub.value}`}
+                      type="button"
+                      onClick={() => setAiSelectedSubtopic(sub.value)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] border ${
+                        aiSelectedSubtopic === sub.value
+                          ? 'bg-[#EAF2FB] text-[#09396A] border-[#357DC7] font-bold'
+                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {sub.value}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <input
               type="text"
               value={aiTopicPrompt}
               onChange={(e) => setAiTopicPrompt(e.target.value)}
-              placeholder="예: 학교 축제 부스 안내, 도서관 이용 시간 변경 공지, 주말 봉사활동 약속 대화"
+              placeholder="직접 원하는 구체적 상황/주제가 있으면 입력 (예: 학교 축제 부스 안내, 도서관 이용 시간 변경 공지, 주말 봉사활동 약속)"
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-[#357DC7]"
             />
           </div>

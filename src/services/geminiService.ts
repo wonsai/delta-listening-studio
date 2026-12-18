@@ -763,7 +763,7 @@ function normalizeGeneratedItem(
       : params.questionFormats[idx % Math.max(1, params.questionFormats.length)] || 'ib_mcq_3';
 
   const isConstructed = questionFormat !== 'mcq_5' && questionFormat !== 'ib_mcq_3';
-  const optionCount = questionFormat === 'ib_mcq_3' ? 3 : 5;
+  const optionCount = 5;
 
   const rawOptions = Array.isArray(raw.options)
     ? raw.options.map((o) =>
@@ -812,7 +812,7 @@ function normalizeGeneratedItem(
       : params.mode === 'std'
       ? '수능형 영어듣기평가(5지선다 객관식)'
       : questionFormat === 'ib_mcq_3'
-      ? '확장·통합형 영어듣기 평가(3지선다 선택형)'
+      ? '확장·통합형 영어듣기 평가(5지선다 선택형)'
       : '정기시험(선택형)',
     achievementStandard: canonicalizeAchievementStandard(
       String(raw.achievementStandard || ''),
@@ -887,8 +887,7 @@ export async function generateListeningItems(
           ? `[성취기준 맞춤 자동선택 — 추천: ${slot.skill}]`
           : `[${slot.skill}]`;
         const isMcq = slot.format === 'mcq_5' || slot.format === 'ib_mcq_3';
-        const choiceTag =
-          slot.format === 'ib_mcq_3' ? '보기(A~C 3지선다)' : '보기(①~⑤ 5지선다)';
+        const choiceTag = '보기(①~⑤ 5지선다)';
         const mcqSpec = isMcq
           ? ` | 발문언어=[${
               slot.mcqPromptLang === 'en' ? '영어(English) 발문' : '한국어 발문'
@@ -917,7 +916,7 @@ export async function generateListeningItems(
       ? '모든 객관식(mcq_5 / ib_mcq_3) 문항의 선택지를 반드시 영어(English)로 통일하여 작성 (선택지에 한글 혼용 금지)'
       : (params.mcqOptionLanguage || 'auto') === 'ko'
       ? '모든 객관식(mcq_5 / ib_mcq_3) 문항의 선택지를 반드시 한국어로 통일하여 작성'
-      : `기출 유형별 자동 적용 — IB 3지선다(ib_mcq_3)는 기본 영어 A/B/C 보기, 5지선다(mcq_5) 중 영어(숫자·기호) 보기 유형[${
+      : `기출 유형별 자동 적용 — 5지선다(mcq_5 / ib_mcq_3) 중 영어(숫자·기호) 보기 유형[${
           modeEnSkillNames.join(', ') || '없음'
         }]은 반드시 영어(또는 숫자·도표 기호) 선택지로 작성하고, 한국어 보기 유형[${
           modeKoSkillNames.join(', ') || '없음'
@@ -982,10 +981,10 @@ export async function generateListeningItems(
    - modelAnswer 작성 시 선택어(있어도 되고 없어도 되는 말)는 괄호 "( )"로, 동등하게 인정되는 대체 표현은 슬래시 "/"로 병기하세요 (예: "(1) (official) certification / registration").
    - rubricRows 각 단계에는 반드시 ① 허용 범위(Accept: 의미가 같은 다른 표현 및 의미를 해치지 않는 경미한 철자·문법 오류 허용)와 ② 불인정 사례(Do not accept: 의미가 달라지는 오철자, 핵심어가 빠진 불완전 답안, 대본에 등장한 함정 오답)를 구체적으로 명시하고, 최고 점수는 totalMarks와 일치시키세요.
    [A. IB DP English B Paper 2 Listening 공식 기출 핵심 유형 6종]
-   - ib_mcq_3 (3지선다 선택형):
-     * options 배열에 **정확히 3개의 선택지**(A, B, C에 해당, 앞에 A./B./C. 기호는 붙이지 말 것)를 작성하고 correctChoice는 1~3(1=A, 2=B, 3=C)으로 지정하세요.
+   - ib_mcq_3 (5지선다 선택형):
+     * options 배열에 **정확히 5개의 선택지**(①~⑤에 해당, 앞에 ①~⑤ 기호는 붙이지 말 것)를 작성하고 correctChoice는 1~5로 지정하세요.
      * questionPrompt는 사용자가 선택한 [전체 문항 발문 언어](한국어 발문 또는 영어 발문)에 맞춰 간결한 질문 또는 문장 완성형 발문을 제시하세요.
-     * 3개 선지는 문법적 병렬 구조와 유사한 길이를 유지하며, 단순 어휘 일치가 아닌 패러프레이징·화자 태도·함축 추론을 평가하도록 오답 매력도를 높이세요.
+     * 5개 선지는 문법적 병렬 구조와 유사한 길이를 유지하며, 단순 어휘 일치가 아닌 패러프레이징·화자 태도·함축 추론을 평가하도록 오답 매력도를 높이세요.
    - gap_poster (노트·표·안내문 빈칸 완성형 — 3단어 이내):
      * questionPrompt는 사용자가 선택한 [전체 문항 발문 언어]에 맞춰 3단어 제한 규칙을 명시하세요 (한국어 발문 시: "다음을 듣고, 빈칸 (1)~(3)에 들어갈 말을 각각 영어 3단어 이내로 쓰시오.", 영어 발문 시: "Complete the following gaps. Use no more than three words for each gap.").
      * stimulusTitle에 "[2026 ... Notice / Notes]" 등 제목을 쓰고, stimulusBody에 항목별 메모·안내문·요약표와 "[–1–]", "[–2–]", "[–3–]" 형태의 빈칸 3개를 구성하세요 (학생이 귀로 듣고 노트테이킹 가능한 친숙한 영어 어구로 정답 설계, 패러프레이징 활용).
@@ -1123,7 +1122,7 @@ ${chunkBlueprintLines}
 - 객관식 보기 및 발문 언어 원칙: ${mcqOptionPolicySummary} / 전체 문항 발문(questionPrompt) 언어: ${
       (params.mcqPromptLanguage || 'ko') === 'en'
         ? '영어(English) 발문 — 모든 문항(선택형·서답형 공통)의 questionPrompt를 자연스러운 영어 지시문으로 작성하세요.'
-        : '한국어 발문 (필수 준수) — 모든 문항(3지선다·빈칸·참인진술·단답·화자매칭·정보매칭·T/F근거·순서배열·5지선다 공통)의 questionPrompt를 영어 원문 지시문 대신 반드시 자연스러운 한국어로 번역·작성하세요! (예: "대화를 듣고, 가장 적절한 답을 고르시오.", "안내 방송을 듣고, 빈칸 (1)~(3)에 들어갈 말을 각각 영어 3단어 이내로 쓰시오.", "다음을 듣고, 내용과 일치하는 참인 진술 2개를 고르시오.", "대화를 듣고, 각 진술에 해당하는 화자(남자/여자/둘 다)에 체크(✓)하시오.")'
+        : '한국어 발문 (필수 준수) — 모든 문항(5지선다·빈칸·참인진술·단답·화자매칭·정보매칭·T/F근거·순서배열 공통)의 questionPrompt를 영어 원문 지시문 대신 반드시 자연스러운 한국어로 번역·작성하세요! (예: "대화를 듣고, 가장 적절한 답을 고르시오.", "안내 방송을 듣고, 빈칸 (1)~(3)에 들어갈 말을 각각 영어 3단어 이내로 쓰시오.", "다음을 듣고, 내용과 일치하는 참인 진술 2개를 고르시오.", "대화를 듣고, 각 진술에 해당하는 화자(남자/여자/둘 다)에 체크(✓)하시오.")'
     }
 - 평가 기능(문항 유형) 배정 원칙: ${
       params.mode === 'std'
@@ -1344,7 +1343,7 @@ export async function refineSingleItem(
    - 현재 난이도 기준(${currentItem.difficulty} / ${currentItem.vocabLevelLabel}): ${difficultyGuide}
 2. 듣기 평가 전용(Audio-Only) 타당도: 학생에게는 대본이 제공되지 않습니다. 발문·상자·보기에 "대본을 보고", "대본에서 찾아", "지문에서", "윗글", "읽고", "transcript/passage" 같은 읽기 표현을 절대 사용하지 마세요.
 3. 일관성 유지: 대본(transcript) 수정 시 화자 표기(W:, M:)를 유지하고, 발문·모범답안·선택지·채점기준(최고점=totalMarks)·해설·우리말 해석이 수정된 대본과 완벽히 일치하도록 함께 업데이트하세요.
-4. 선택형 문항(ib_mcq_3은 3개 A/B/C 선택지 및 correctChoice 1~3, mcq_5는 5개 ①~⑤ 선택지 및 correctChoice 1~5)의 경우 교사가 별도로 언어를 지정하지 않았다면 현재 선택지 언어(또는 유형 기본값: ${
+4. 선택형 문항(5개 ①~⑤ 선택지 및 correctChoice 1~5)의 경우 교사가 별도로 언어를 지정하지 않았다면 현재 선택지 언어(또는 유형 기본값: ${
     defaultMcqOptLang === 'en' ? '영어 보기' : '한국어 보기'
   })와 병렬 구조, 길이순(또는 논리적 오름차순) 배열 원칙을 유지하세요.`;
 

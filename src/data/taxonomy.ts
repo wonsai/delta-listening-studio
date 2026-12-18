@@ -977,16 +977,16 @@ export interface QuestionFormatMeta {
 export const QUESTION_FORMATS: QuestionFormatMeta[] = [
   {
     id: 'ib_mcq_3',
-    label: '3지선다 선택형 (A · B · C)',
-    shortBadge: '3지선다(A~C)',
+    label: '5지선다 선택형 (① ~ ⑤)',
+    shortBadge: '5지선다(①~⑤)',
     isConstructed: false,
-    choiceCount: 3,
+    choiceCount: 5,
     group: 'ib_paper2',
     ibTaskInstruction: 'Choose the correct answer.',
     taskInstructionKo: '다음을 듣고, 가장 적절한 답을 고르시오.',
     typicalMarks: '2점',
     ibTextPairing: '대화 · 인터뷰 · 강연',
-    description: '질문형 또는 문장 완성형(…) 3지선다 객관식 — 요지·화자 태도·함축 추론 평가',
+    description: '질문형 또는 문장 완성형(…) 5지선다 객관식 — 요지·화자 태도·함축 추론 평가',
     pdfRef: '핵심 유형 · MCQ',
   },
   {

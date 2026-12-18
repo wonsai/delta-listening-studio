@@ -221,7 +221,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
             id,
             parentItemId: it.id,
             kind: 'intro_part',
-            label: `#${it.itemNo} 안내`,
+            label: `#${it.itemNo} 발문`,
             subLabel: '문항번호·발문 안내',
             audioBlob: it.audioIntroBlob,
           });
@@ -462,7 +462,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
         isActualDuration: Boolean(metrics),
         peaks: displayPeaks,
         clipWidthPx: Math.max(
-          part?.kind === 'chime' ? 76 : 94,
+          part?.kind === 'chime' ? 124 : part?.kind === 'intro_part' ? 136 : 132,
           Math.round(effectiveDurationSec * pxPerSec)
         ),
         gapWidthPx: isLast ? 0 : Math.max(46, Math.round(gapAfterSec * pxPerSec)),
@@ -1652,7 +1652,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                         <div className="flex items-center justify-between gap-1 text-[10px]">
                           <div className="flex items-center gap-1 min-w-0">
                             <GripVertical className="w-3 h-3 text-slate-400 shrink-0 cursor-grab" />
-                            <span className="font-extrabold text-white truncate">
+                            <span className="font-extrabold text-white whitespace-nowrap">
                               {node.label}
                             </span>
                             {node.repeatCount === 2 && (
@@ -1692,7 +1692,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                                   : 'bg-slate-700/60'
                               }`}
                               style={{
-                                height: `${Math.min(100, Math.round(pk * node.gain * 100))}%`,
+                                height: `${Math.max(10, Math.min(100, Math.round(pk * node.gain * 100)))}%`,
                               }}
                             />
                           ))}
@@ -2330,7 +2330,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                       {item.isConstructedResponse
                         ? '서답형'
                         : item.questionFormat === 'ib_mcq_3'
-                        ? '3지선다 선택형'
+                        ? '5지선다 선택형'
                         : '5지선다 선택형'}
                     </span>
                     <span className="text-xs font-bold text-slate-800">

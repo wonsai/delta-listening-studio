@@ -743,10 +743,9 @@ export function validateListeningItem(
   }
 
   if (!item.isConstructedResponse) {
-    const isIb3 = item.questionFormat === 'ib_mcq_3';
-    const expectedCount = isIb3 ? 3 : 5;
-    const labelName = isIb3 ? '3지선다' : '5지선다';
-    const rangeText = isIb3 ? 'A~C' : '①~⑤';
+    const expectedCount = 5;
+    const labelName = '5지선다';
+    const rangeText = '①~⑤';
     const opts = (item.options || []).slice(0, expectedCount).map((o) => (o || '').trim());
     const filledCount = opts.filter(Boolean).length;
     if (filledCount < expectedCount) {
@@ -789,7 +788,7 @@ export function validateListeningItem(
       // ---------------------------------------------------------------------
       // 4-B. 유형별 기출 구조 무결성 검사 (1,292문항 실기출 패턴 기반)
       // ---------------------------------------------------------------------
-      if (!isIb3) {
+      if (item.mode === 'std') {
         const sk = (item.skill || '').trim();
 
         // (1) 숫자/금액 유형: 5개 선택지 오름차순 배열 검증
@@ -926,9 +925,7 @@ export function validateListeningItem(
         severity: 'error',
         category: 'structure',
         title: '선택형 정답 번호가 유효하지 않습니다',
-        detail: isIb3
-          ? 'A~C 중 내용이 채워진 선택지를 정답으로 지정해 주세요.'
-          : '1~5번 중 내용이 채워진 선택지를 정답으로 지정해 주세요.',
+        detail: '1~5번 중 내용이 채워진 선택지를 정답으로 지정해 주세요.',
       });
     }
   } else {
