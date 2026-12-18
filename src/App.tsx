@@ -109,10 +109,79 @@ export const App: React.FC = () => {
 
   const [hasEntered, setHasEntered] = useState<boolean>(false);
   const [currentStep, setCurrentStep] = useState<number>(1);
+  const isPoppingHistoryRef = useRef<boolean>(false);
+  const historyInitializedRef = useRef<boolean>(false);
+
+  // 브라우저 뒤로가기/앞으로가기 버튼으로 단계 이동 지원 (페이지 이탈 방지)
+  useEffect(() => {
+    try {
+      window.history.replaceState(
+        { hasEntered: false, currentStep: 1 },
+        '',
+        '#intro'
+      );
+      historyInitializedRef.current = true;
+    } catch {
+      // ignore restricted history environments
+    }
+
+    const handlePopState = (e: PopStateEvent) => {
+      const state = e.state as { hasEntered?: boolean; currentStep?: number } | null;
+      if (state && typeof state.hasEntered === 'boolean') {
+        isPoppingHistoryRef.current = true;
+        setHasEntered(state.hasEntered);
+        setCurrentStep(state.currentStep || 1);
+      } else {
+        // 루트 히스토리로 돌아온 경우 첫 화면(또는 1단계)으로 유지
+        isPoppingHistoryRef.current = true;
+        setHasEntered(false);
+        setCurrentStep(1);
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  useEffect(() => {
+    if (!historyInitializedRef.current) return;
+    if (isPoppingHistoryRef.current) {
+      isPoppingHistoryRef.current = false;
+      return;
+    }
+    const curState = window.history.state as {
+      hasEntered?: boolean;
+      currentStep?: number;
+    } | null;
+    if (
+      curState?.hasEntered === hasEntered &&
+      curState?.currentStep === currentStep
+    ) {
+      return;
+    }
+    try {
+      const hash = hasEntered ? `#step-${currentStep}` : '#intro';
+      window.history.pushState({ hasEntered, currentStep }, '', hash);
+    } catch {
+      // ignore restricted history environments
+    }
+  }, [hasEntered, currentStep]);
+
   const [apiKey, setApiKey] = useState<string>(initialKey);
   const [params, setParams] = useState<GenerationParams>(INITIAL_PARAMS);
   const [items, setItems] = useState<ListeningItem[]>([]);
   const [activeIndex, setActiveIndex] = useState<number>(0);
+
+  // 출제 문항이 있을 때 탭 닫기/새로고침 실수 방지
+  useEffect(() => {
+    if (items.length === 0) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [items.length]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
