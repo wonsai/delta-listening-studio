@@ -180,7 +180,7 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
 
               {/* 중앙 1줄 컴팩트 스텝 탭 */}
-              <nav className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto py-0.5">
+              <nav className="flex flex-nowrap items-center gap-1 overflow-x-auto py-0.5">
                 {STEPS.map((step) => {
                   const isActive = currentStep === step.num;
                   const isDone = currentStep > step.num;
@@ -190,7 +190,7 @@ export const Header: React.FC<HeaderProps> = ({
                       type="button"
                       onClick={() => onSelectStep(step.num)}
                       title={`${step.num}단계: ${step.title}`}
-                      className={`inline-flex items-center gap-1.5 px-2 sm:px-3 py-1 rounded-lg text-xs font-bold whitespace-nowrap border transition-all ${
+                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 border transition-all ${
                         isActive
                           ? 'bg-[#09396A] text-white border-[#09396A] shadow-sm'
                           : isDone
@@ -389,8 +389,8 @@ export const Header: React.FC<HeaderProps> = ({
 
             {/* 스텝 바이 스텝 진행 네비게이션 바 */}
             <div className="bg-slate-50/90 border-t border-slate-200/80">
-              <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5">
-                <nav className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2">
+                <nav className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-1.5">
                   {STEPS.map((step) => {
                     const isActive = currentStep === step.num;
                     const isDone = currentStep > step.num;
@@ -399,7 +399,7 @@ export const Header: React.FC<HeaderProps> = ({
                         key={step.num}
                         type="button"
                         onClick={() => onSelectStep(step.num)}
-                        className={`flex items-center gap-3 px-3.5 py-2 rounded-xl text-left border transition-all ${
+                        className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-left border transition-all ${
                           isActive
                             ? 'bg-[#09396A] text-white border-[#09396A] shadow-sm'
                             : isDone
@@ -408,7 +408,7 @@ export const Header: React.FC<HeaderProps> = ({
                         }`}
                       >
                         <span
-                          className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 ${
+                          className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-extrabold shrink-0 ${
                             isActive
                               ? 'bg-white text-[#09396A]'
                               : isDone
@@ -419,11 +419,11 @@ export const Header: React.FC<HeaderProps> = ({
                           {step.num}
                         </span>
                         <div className="min-w-0 flex-1">
-                          <div className="text-xs sm:text-sm font-bold truncate flex items-center gap-1.5">
-                            <span>{step.title}</span>
+                          <div className="text-xs font-bold truncate flex items-center gap-1">
+                            <span className="truncate">{step.title}</span>
                             {step.num === 3 && itemCount > 0 && (
                               <span
-                                className={`px-1.5 py-0.2 rounded-full text-[11px] ${
+                                className={`px-1.5 py-0.2 rounded-full text-[10px] shrink-0 ${
                                   isActive
                                     ? 'bg-blue-400/30 text-white'
                                     : 'bg-[#EAF2FB] text-[#09396A]'
@@ -434,7 +434,7 @@ export const Header: React.FC<HeaderProps> = ({
                             )}
                           </div>
                           <div
-                            className={`text-[11px] truncate ${
+                            className={`text-[10px] truncate ${
                               isActive ? 'text-blue-100' : 'text-slate-400'
                             }`}
                           >
