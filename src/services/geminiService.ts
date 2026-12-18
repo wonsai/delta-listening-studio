@@ -805,15 +805,7 @@ function normalizeGeneratedItem(
       cautions: String(raw.operationCautions || DEFAULT_OPERATION_GUIDE.cautions),
     },
     gradeSubject: `${params.grade} / ${params.subject}`,
-    evalMethod: isConstructed
-      ? params.evalPurpose.includes('서답') || params.evalPurpose.includes('수행')
-        ? params.evalPurpose
-        : '정기시험 혹은 수행평가(서술형/서답형)'
-      : params.mode === 'std'
-      ? '수능형 영어듣기평가(5지선다 객관식)'
-      : questionFormat === 'ib_mcq_3'
-      ? '확장·통합형 영어듣기 평가(5지선다 선택형)'
-      : '정기시험(선택형)',
+    evalMethod: params.evalPurpose === '수행평가' ? '수행평가' : '정기시험',
     achievementStandard: canonicalizeAchievementStandard(
       String(raw.achievementStandard || ''),
       params.subject,

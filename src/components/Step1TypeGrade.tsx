@@ -55,7 +55,9 @@ export const Step1TypeGrade: React.FC<Step1Props> = ({
         questionFormatMode: 'auto',
         questionFormats: ['mcq_5'],
         stdTypeMode: 'auto',
-        evalPurpose: '학교 자체 영어듣기능력평가(100% 객관식)',
+        evalPurpose: EVAL_PURPOSES.includes(params.evalPurpose)
+          ? params.evalPurpose
+          : '정기시험',
         targetWordCount: nextTargetWc,
         selectedStandards: [],
         selectedSkills: [],
@@ -72,7 +74,9 @@ export const Step1TypeGrade: React.FC<Step1Props> = ({
           'ib_speaker_match',
           'ib_match_info',
         ],
-        evalPurpose: '정기시험 혹은 수행평가(서술형/서답형)',
+        evalPurpose: EVAL_PURPOSES.includes(params.evalPurpose)
+          ? params.evalPurpose
+          : '정기시험',
         targetWordCount: nextTargetWc,
         selectedStandards: [],
         selectedSkills: [],
@@ -396,7 +400,11 @@ export const Step1TypeGrade: React.FC<Step1Props> = ({
               평가 활용 방법 (원안지 표기)
             </label>
             <select
-              value={params.evalPurpose}
+              value={
+                EVAL_PURPOSES.includes(params.evalPurpose)
+                  ? params.evalPurpose
+                  : EVAL_PURPOSES[0]
+              }
               onChange={(e) => onChangeParams({ evalPurpose: e.target.value })}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#357DC7]"
             >

@@ -54,7 +54,7 @@ const INITIAL_PARAMS: GenerationParams = {
   schoolLevel: '고',
   grade: '1학년',
   subject: '공통영어1',
-  evalPurpose: '정기시험 혹은 수행평가(서술형/서답형)',
+  evalPurpose: '정기시험',
   assessmentTitle: '2026학년도 1학기 영어듣기 평가 출제 원안',
   schoolName: '',
   itemCount: 4,

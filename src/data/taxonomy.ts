@@ -200,11 +200,8 @@ export function getSubjectsForSchoolAndGrade(
 }
 
 export const EVAL_PURPOSES = [
-  '정기시험 혹은 수행평가(서술형/서답형)',
-  '정기시험(선택형)',
-  '정기시험(선택형 + 서답형 혼합)',
-  '수행평가(듣기·과정중심 활동지)',
-  '학교 자체 영어듣기능력평가(100% 객관식)',
+  '정기시험',
+  '수행평가',
 ];
 
 // 고등학교 대구미래역량교육과정 영어 Ⅱ-5. 수행 지시어 정의 (DELTA BankSetup.gs 원본 반영)
