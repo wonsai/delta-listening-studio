@@ -28,7 +28,8 @@ import { LandingIntro } from './components/LandingIntro';
 import { Step1TypeGrade } from './components/Step1TypeGrade';
 import { Step2Parameters } from './components/Step2Parameters';
 import { Step3Editor } from './components/Step3Editor';
-import { Step4AudioExport } from './components/Step4AudioExport';
+import { Step4HwpxExport } from './components/Step4HwpxExport';
+import { Step5AudioStudio } from './components/Step5AudioStudio';
 
 function renumberItems(list: ListeningItem[]): ListeningItem[] {
   return list.map((it, idx) => ({
@@ -163,6 +164,17 @@ export const App: React.FC = () => {
       N: 'af_sarah',
     },
   }));
+
+  const [combinedBlob, setCombinedBlob] = useState<Blob | null>(null);
+  const [combinedUrl, setCombinedUrl] = useState<string | null>(null);
+
+  const handleSetCombinedAudio = (blob: Blob | null) => {
+    setCombinedUrl((prevUrl) => {
+      if (prevUrl) URL.revokeObjectURL(prevUrl);
+      return blob ? URL.createObjectURL(blob) : null;
+    });
+    setCombinedBlob(blob);
+  };
 
   const showNotice = (
     type: 'success' | 'error' | 'info',
@@ -758,14 +770,29 @@ export const App: React.FC = () => {
         )}
 
         {currentStep === 4 && (
-          <Step4AudioExport
+          <Step4HwpxExport
+            items={items}
+            params={params}
+            ttsConfig={ttsConfig}
+            combinedBlob={combinedBlob}
+            onSetCombinedAudio={handleSetCombinedAudio}
+            onBack={() => setCurrentStep(3)}
+            onNext={() => setCurrentStep(5)}
+          />
+        )}
+
+        {currentStep === 5 && (
+          <Step5AudioStudio
             items={items}
             params={params}
             ttsConfig={ttsConfig}
             onChangeTtsConfig={handleChangeTtsConfig}
             apiKey={apiKey}
             onUpdateItemAudio={handleUpdateItemAudio}
-            onBack={() => setCurrentStep(3)}
+            combinedUrl={combinedUrl}
+            combinedBlob={combinedBlob}
+            onSetCombinedAudio={handleSetCombinedAudio}
+            onBack={() => setCurrentStep(4)}
           />
         )}
       </main>

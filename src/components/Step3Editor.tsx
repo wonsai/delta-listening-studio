@@ -294,7 +294,7 @@ export const Step3Editor: React.FC<Step3Props> = ({
             onClick={onNext}
             className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl text-xs font-extrabold text-white bg-[#09396A] hover:bg-[#0c4b8a] shadow-xs transition"
           >
-            4단계: 원어민 음성(MP3) · HWPX 출력
+            4단계: HWPX 시험지 만들기
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>
