@@ -349,7 +349,7 @@ export async function buildMasterSpecHwpx(
   setCellSimpleText(
     metaTbl.cell(0, 0),
     sec,
-    params.mode === 'ib' ? 'IB형 (서답·사고력)' : '기존 영어듣기형',
+    params.mode === 'ib' ? '확장·통합형 (서답·사고력)' : '기존 영어듣기형',
     {
       charPrId: st.charAccentNavy,
       paraPrId: st.paraCenter,
@@ -2052,7 +2052,7 @@ export async function buildAnswerKeyHwpx(
       it.isConstructedResponse
         ? '서답형'
         : it.questionFormat === 'ib_mcq_3'
-        ? 'IB 3지선다 선택형'
+        ? '3지선다 선택형'
         : '5지선다 선택형',
       { charPrId: st.charBody, paraPrId: st.paraCenter, borderFillId: st.bfBasic }
     );

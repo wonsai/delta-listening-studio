@@ -745,7 +745,7 @@ export function validateListeningItem(
   if (!item.isConstructedResponse) {
     const isIb3 = item.questionFormat === 'ib_mcq_3';
     const expectedCount = isIb3 ? 3 : 5;
-    const labelName = isIb3 ? 'IB 3지선다' : '5지선다';
+    const labelName = isIb3 ? '3지선다' : '5지선다';
     const rangeText = isIb3 ? 'A~C' : '①~⑤';
     const opts = (item.options || []).slice(0, expectedCount).map((o) => (o || '').trim());
     const filledCount = opts.filter(Boolean).length;
@@ -970,8 +970,8 @@ export function validateListeningItem(
           id: 'ib-gap-word-limit-prompt',
           severity: 'warning',
           category: 'structure',
-          title: 'IB 빈칸 완성형 발문에 3단어 제한(≤3 words) 안내 누락',
-          detail: 'IB Paper 2 빈칸 완성 문항은 각 빈칸당 최대 3단어 이내 작성 규칙을 학생에게 명시합니다.',
+          title: '빈칸 완성형 발문에 3단어 제한(≤3 words) 안내 누락',
+          detail: '빈칸 완성 문항은 각 빈칸당 최대 3단어 이내 작성 규칙을 학생에게 명시합니다.',
           suggestion: '발문에 "각 빈칸당 영어 3단어 이내로 완성하시오(Use no more than three words for each gap)."를 추가하세요.',
           autoFixHint: '발문에 IB 표준 3단어 제한 안내("각 빈칸당 영어 3단어 이내로 작성하시오 / Use no more than three words for each gap.")를 명시해 주세요.',
         });
@@ -1001,8 +1001,8 @@ export function validateListeningItem(
             id: 'ib-gap-answer-over-3words',
             severity: 'warning',
             category: 'structure',
-            title: `IB 빈칸 모범답안 3단어 제한 초과 (${overLimitAnswers.length}건)`,
-            detail: `초과 답안: ${overLimitAnswers.slice(0, 4).join(', ')} — IB Paper 2 빈칸 정답은 각 빈칸당 1~3단어 이내로 설계해야 합니다.`,
+            title: `빈칸 모범답안 3단어 제한 초과 (${overLimitAnswers.length}건)`,
+            detail: `초과 답안: ${overLimitAnswers.slice(0, 4).join(', ')} — 빈칸 정답은 각 빈칸당 1~3단어 이내로 설계해야 합니다.`,
             autoFixHint: `빈칸 모범답안(${overLimitAnswers.slice(0, 4).join(', ')})이 각 1~3단어 이내로 떨어지도록 빈칸 주변 문맥과 모범답안을 조정해 주세요.`,
           });
         }
@@ -1018,7 +1018,7 @@ export function validateListeningItem(
           id: 'ib-multi-true-few-statements',
           severity: 'error',
           category: 'structure',
-          title: `IB 참인 진술 복수 선택형 보기 진술문 부족 (${stmtLetters.length}개 감지)`,
+          title: `참인 진술 복수 선택형 보기 진술문 부족 (${stmtLetters.length}개 감지)`,
           detail: '안내 상자(stimulusBody)에 최소 A.~E.(5개, 참 2개) 또는 A.~H.(8개, 참 4개)의 진술문 목록을 제시해야 합니다.',
           autoFixHint: 'stimulusBody에 "[  ] A. ..." ~ "[  ] E." (또는 H.) 형태의 영문 진술문 목록을 IB 공식 비율(약 40~50% 참)에 맞춰 구성해 주세요.',
         });
@@ -1029,7 +1029,7 @@ export function validateListeningItem(
             id: 'ib-multi-true-invalid-answer-count',
             severity: 'error',
             category: 'structure',
-            title: 'IB 참인 진술 모범답안 알파벳 개수가 부적절합니다',
+            title: '참인 진술 모범답안 알파벳 개수가 부적절합니다',
             detail: `전체 진술 ${stmtLetters.length}개 중 정답 알파벳이 ${ansLetters.length}개로 감지되었습니다.`,
             autoFixHint: '모범답안에 참인 진술 알파벳만 명확히 기재하고(예: "B, D") 전체 진술 대비 약 40~50%가 참이 되도록 맞춰 주세요.',
           });
@@ -1038,8 +1038,8 @@ export function validateListeningItem(
             id: 'ib-multi-true-ratio',
             severity: 'warning',
             category: 'structure',
-            title: `IB 참인 진술 정답 비율 이탈 (${stmtLetters.length}개 중 ${ansLetters.length}개 참)`,
-            detail: 'IB Paper 2 기출 표준은 참인 진술 비율이 약 40~50%(예: 5중 2, 6중 3, 8중 4, 10중 5)입니다.',
+            title: `참인 진술 정답 비율 이탈 (${stmtLetters.length}개 중 ${ansLetters.length}개 참)`,
+            detail: '참인 진술 복수 선택형은 참인 진술 비율이 약 40~50%(예: 5중 2, 6중 3, 8중 4, 10중 5)인 것이 적절합니다.',
             autoFixHint: '참인 진술과 거짓 진술 비율을 IB 표준(약 40~50% 참, 예: 5개 중 2개 또는 8개 중 4개)에 맞게 조정해 주세요.',
           });
         }
@@ -1053,7 +1053,7 @@ export function validateListeningItem(
           id: 'ib-speaker-match-single-speaker',
           severity: 'error',
           category: 'structure',
-          title: 'IB 화자·관점 매칭형인데 화자가 2명 미만입니다',
+          title: '화자·관점 매칭형인데 화자가 2명 미만입니다',
           detail: '화자 매칭 문항은 반드시 M과 W 두 화자가 의견·관점을 나누는 인터뷰·토론 대화로 작성해야 합니다.',
           autoFixHint: 'M과 W 두 화자가 서로 다른 관점과 공통 의견을 나누는 자연스러운 인터뷰/토론 대본으로 수정해 주세요.',
         });
@@ -1063,7 +1063,7 @@ export function validateListeningItem(
           id: 'ib-speaker-match-missing-table',
           severity: 'error',
           category: 'structure',
-          title: 'IB 화자·관점 매칭 체크표(stimulusBody) 누락',
+          title: '화자·관점 매칭 체크표(stimulusBody) 누락',
           detail: '진술문 3~4개와 화자 열(Speaker A / Speaker B / Both) 체크표가 stimulusBody에 포함되어야 합니다.',
           autoFixHint: 'stimulusBody에 3~4개 진술문과 "Statement | Speaker A (M) | Speaker B (W) | Both" 형식의 체크표를 작성해 주세요.',
         });
@@ -1078,8 +1078,8 @@ export function validateListeningItem(
           id: 'ib-match-info-incomplete',
           severity: 'warning',
           category: 'structure',
-          title: `IB 매칭형 항목/보기 구조 미비 (항목 ${stemNums.size}개 · 보기 ${optLetters.size}개)`,
-          detail: 'IB 매칭형은 좌측 항목 (1)~(4)와 우측 보기 A.~F.(정답 + 여분 오답 2개)가 명확히 구분되어야 합니다.',
+          title: `매칭형 항목/보기 구조 미비 (항목 ${stemNums.size}개 · 보기 ${optLetters.size}개)`,
+          detail: '매칭형은 좌측 항목 (1)~(4)와 우측 보기 A.~F.(정답 + 여분 오답 2개)가 명확히 구분되어야 합니다.',
           autoFixHint: 'stimulusBody에 (1)~(4) 항목과 여분 오답 2개를 포함한 A.~F. 보기를 깔끔하게 구성해 주세요.',
         });
       } else if (optLetters.size <= stemNums.size) {
@@ -1087,8 +1087,8 @@ export function validateListeningItem(
           id: 'ib-match-info-no-extra-distractors',
           severity: 'warning',
           category: 'structure',
-          title: `IB 매칭형 여분 오답(Extra distractors) 누락 (항목 ${stemNums.size}개 = 보기 ${optLetters.size}개)`,
-          detail: '소거법 찍기를 막기 위해 IB 매칭형은 우측 보기를 좌측 항목보다 2개 더 많게(예: 4항목 vs 6보기 A~F) 설계합니다.',
+          title: `매칭형 여분 오답(Extra distractors) 누락 (항목 ${stemNums.size}개 = 보기 ${optLetters.size}개)`,
+          detail: '소거법 찍기를 막기 위해 매칭형은 우측 보기를 좌측 항목보다 2개 더 많게(예: 4항목 vs 6보기 A~F) 설계합니다.',
           autoFixHint: '우측 보기에 사용되지 않는 매력적인 여분 오답 2개를 추가하고 발문에 여분 보기 존재를 안내해 주세요.',
         });
       }
@@ -1099,7 +1099,7 @@ export function validateListeningItem(
         id: 'ib-short-en-no-question-mark',
         severity: 'warning',
         category: 'structure',
-        title: 'IB 영어 단답형인데 구체적인 Wh-질문(?)이 감지되지 않음',
+        title: '영어 단답형인데 구체적인 Wh-질문(?)이 감지되지 않음',
         detail: 'stimulusBody에 (1) ...? (2) ...? 형태의 명확한 영어 질문을 제시해야 합니다.',
         autoFixHint: 'stimulusBody에 2~3개의 구체적 Wh-질문("(1) ...?\\n(2) ...?")을 구성해 주세요.',
       });
@@ -1112,7 +1112,7 @@ export function validateListeningItem(
           id: 'ib-order-missing-items',
           severity: 'warning',
           category: 'structure',
-          title: `IB 순서 배열형 항목 부족 (${orderLetters.size}개 감지)`,
+          title: `순서 배열형 항목 부족 (${orderLetters.size}개 감지)`,
           detail: 'stimulusBody에 무작위 순서로 섞인 (A)~(D) 이상의 사건/절차 항목이 필요합니다.',
           autoFixHint: 'stimulusBody에 (A)~(D) 4개 이상의 사건/절차를 무작위 순서로 제시하고 모범답안에 "→" 순서로 정답을 기재해 주세요.',
         });
@@ -1137,8 +1137,8 @@ export function validateListeningItem(
           id: 'ib-markscheme-rigor',
           severity: 'warning',
           category: 'structure',
-          title: 'IB Markscheme 채점 기준(허용/불인정 사례·철자 관용) 보강 권장',
-          detail: 'IB 공식 채점기준표는 동등 표현·경미한 철자 오류 허용(Accept)과 불완전/초점 이탈 불인정(Do not accept) 사례를 함께 명시합니다.',
+          title: '채점 기준(허용/불인정 사례·철자 관용) 보강 권장',
+          detail: '상세 채점기준표는 동등 표현·경미한 철자 오류 허용(Accept)과 불완전/초점 이탈 불인정(Do not accept) 사례를 함께 명시합니다.',
           autoFixHint: 'rubricRows에 IB Markscheme 표준에 따라 ① 허용 범위(Accept: 의미 동등 표현, 의미 훼손 없는 경미한 철자 오류 허용)와 ② 불인정 사례(Do not accept: 핵심 수식어 누락, 함정 오답)를 구체적으로 추가해 주세요.',
         });
       }

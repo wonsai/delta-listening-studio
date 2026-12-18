@@ -311,9 +311,9 @@ export const Step2Parameters: React.FC<Step2Props> = ({
       ? [
           {
             id: 'ib_paper2_core',
-            title: 'IB Paper 2 핵심 (추천)',
+            title: '확장·통합 핵심 (추천)',
             badge: '4문항 · 중',
-            desc: 'IB 3지선다 · 노트 빈칸 · 참인 진술 · 화자 매칭',
+            desc: '3지선다 · 노트 빈칸 · 참인 진술 · 화자 매칭',
             patch: {
               itemCount: 4,
               difficulty: '중',
@@ -338,7 +338,7 @@ export const Step2Parameters: React.FC<Step2Props> = ({
           },
           {
             id: 'ib_perf',
-            title: 'IB 빈칸·단답 수행평가',
+            title: '빈칸·단답 수행평가',
             badge: '4문항 · 중',
             desc: '노트 빈칸 · 영어 단답 · 정보 매칭 · T/F 근거',
             patch: {
@@ -360,9 +360,9 @@ export const Step2Parameters: React.FC<Step2Props> = ({
           },
           {
             id: 'ib_daegu_hybrid',
-            title: 'IB + 우리말 서술 혼합',
+            title: '핵심 + 우리말 서술 혼합',
             badge: '4문항 · 중',
-            desc: 'IB 3지선다 · 노트 빈칸 · 참인 진술 · 우리말 서술',
+            desc: '3지선다 · 노트 빈칸 · 참인 진술 · 우리말 서술',
             patch: {
               itemCount: 4,
               difficulty: '중',
@@ -382,7 +382,7 @@ export const Step2Parameters: React.FC<Step2Props> = ({
           },
           {
             id: 'ib_deep',
-            title: 'IB HL 심화 세트',
+            title: '고난도 심화 추론 세트',
             badge: '4문항 · 상',
             desc: '화자 매칭 · 정보 매칭 · 영어 단답 · T/F 근거',
             patch: {
@@ -518,8 +518,8 @@ export const Step2Parameters: React.FC<Step2Props> = ({
         ? `수능 ${params.selectedSkills.length}개 유형`
         : '수능 1~17번 자동'
       : params.questionFormatMode === 'counts'
-      ? `IB 개수 지정 (${formatAllocated}/${params.itemCount})`
-      : `IB ${params.questionFormats.length}종 자동`;
+      ? `유형 개수 지정 (${formatAllocated}/${params.itemCount})`
+      : `${params.questionFormats.length}종 자동 균형`;
   const step3Summary =
     params.selectedTopics.length > 0
       ? `주제 ${params.selectedTopics.length}개`
@@ -929,7 +929,7 @@ export const Step2Parameters: React.FC<Step2Props> = ({
                   {(
                     [
                       { id: 'ko' as McqPromptLanguageMode, title: '한국어 발문 (표준)' },
-                      { id: 'en' as McqPromptLanguageMode, title: '영어 발문 (IB 스타일)' },
+                      { id: 'en' as McqPromptLanguageMode, title: '영어 발문 (영문 스타일)' },
                     ] as const
                   ).map((pm) => {
                     const active = mcqPromptLanguage === pm.id;
@@ -1446,7 +1446,7 @@ export const Step2Parameters: React.FC<Step2Props> = ({
             {params.mode === 'ib' && (
               <div className="pt-4 border-t border-slate-100 space-y-2">
                 <label className="block text-xs font-bold text-slate-700">
-                  측정할 듣기 인지 기능 (IB 평가 기능)
+                  측정할 듣기 인지 기능 (확장·통합 평가 기능)
                 </label>
                 <div className="flex flex-wrap gap-1.5">
                   <button

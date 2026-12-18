@@ -49,23 +49,23 @@ const IB_QUICK_SETS: Array<{
 }> = [
   {
     id: 'ib_paper2_balanced',
-    label: 'IB Paper 2 기출 균형',
+    label: '핵심 6유형 균형',
     hint: '3지선다 · 빈칸(≤3단어) · 참인진술 · 화자/정보매칭 · 단답',
   },
   {
     id: 'ib_constructed_focus',
-    label: 'IB 서답·노트테이킹 집중',
+    label: '서답·노트테이킹 집중',
     hint: '빈칸 완성 · 영어 단답 · 정보 매칭 · T/F+근거',
   },
   {
     id: 'ib_dialogue_inference',
-    label: 'IB 대화·토론 추론형',
+    label: '대화·토론 추론형',
     hint: '화자 매칭 · 참인 진술 · 3지선다 · T/F+근거',
   },
   {
     id: 'ib_daegu_hybrid',
-    label: 'IB + 우리말 서술 혼합',
-    hint: 'IB Paper 2 핵심 유형 + 우리말 서술 결합',
+    label: '핵심 + 우리말 서술 혼합',
+    hint: '핵심 서답·선택형 + 우리말 서술 결합',
   },
 ];
 
@@ -814,14 +814,14 @@ export const QuestionDistributionPanel: React.FC<QuestionDistributionPanelProps>
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-[#09396A] text-white">
-              IB Paper 2 기출 반영
+              확장·통합형 (A·B형)
             </span>
             <h3 className="text-sm font-extrabold text-slate-900">
-              IB형(기출 유형) 문항 형식 배분 방식 ({params.itemCount}문항 연동)
+              확장·통합 문항 형식 배분 방식 ({params.itemCount}문항 연동)
             </h3>
           </div>
           <p className="text-[11px] text-slate-500 mt-1">
-            IB DP English B Paper 2 Listening 공식 기출 6유형(3지선다 · 3단어 빈칸 · 참인 진술 · 영어 단답 · 화자 매칭 · 정보/문장 매칭)과 IB 확장 사고력 서답 3유형을 문항 수에 맞춰 정교하게 배분합니다.
+            핵심 6유형(3지선다 · 3단어 빈칸 · 참인 진술 · 영어 단답 · 화자 매칭 · 정보/문장 매칭)과 확장 사고력 서답 3유형을 문항 수에 맞춰 정교하게 배분합니다.
           </p>
         </div>
 
@@ -835,7 +835,7 @@ export const QuestionDistributionPanel: React.FC<QuestionDistributionPanelProps>
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            ✨ IB 자동 균형
+            ✨ 자동 균형 배분
           </button>
           <button
             type="button"
@@ -851,13 +851,13 @@ export const QuestionDistributionPanel: React.FC<QuestionDistributionPanelProps>
         </div>
       </div>
 
-      {/* IB 기출 배분 원클릭 채우기 바 + 구성 요약 */}
+      {/* 원클릭 채우기 바 + 구성 요약 */}
       <div className="rounded-xl bg-[#F4F8FD] border border-blue-200/80 p-3 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#09396A] mr-1">
               <Sparkles className="w-3.5 h-3.5 text-[#357DC7]" />
-              {params.itemCount}문항 IB 배분 채우기:
+              {params.itemCount}문항 추천 배분 채우기:
             </span>
             {IB_QUICK_SETS.map((qs) => (
               <button
@@ -883,7 +883,7 @@ export const QuestionDistributionPanel: React.FC<QuestionDistributionPanelProps>
                   }}
                   className="text-[11px] font-bold text-[#357DC7] hover:underline"
                 >
-                  Paper 2 6종만
+                  핵심 6종만
                 </button>
                 <button
                   type="button"
@@ -920,10 +920,10 @@ export const QuestionDistributionPanel: React.FC<QuestionDistributionPanelProps>
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-blue-200/60 text-[11px]">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 font-bold text-slate-700">
-              IB 3지선다 {ibMcqSlotCount} · 서답형 {ibConstructedSlotCount}
+              3지선다 {ibMcqSlotCount} · 서답형 {ibConstructedSlotCount}
             </span>
             <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 font-bold text-[#09396A]">
-              IB Paper 2 기출 비중 {paper2Pct}% ({ibPaper2SlotCount}/{slotPreview.length})
+              핵심 유형 비중 {paper2Pct}% ({ibPaper2SlotCount}/{slotPreview.length})
             </span>
             {isIbCounts && (
               <span
@@ -953,31 +953,31 @@ export const QuestionDistributionPanel: React.FC<QuestionDistributionPanelProps>
         </div>
       </div>
 
-      {/* 그룹 1: IB DP English B Paper 2 공식 기출 유형 (6종) */}
+      {/* 그룹 1: 핵심 듣기 평가 유형 (6종) */}
       {renderIbFormatGroup(
-        'IB DP English B Paper 2 공식 기출 유형 (6종)',
+        '핵심 듣기 평가 유형 (6종)',
         '',
         'navy',
         ibPaper2Formats
       )}
 
-      {/* 그룹 2: IB 확장 · 사고력 서답 유형 (3종) */}
+      {/* 그룹 2: 확장 · 사고력 서답 유형 (3종) */}
       {renderIbFormatGroup(
-        'IB 확장 · 사고력 서답 유형 (3종)',
-        'IB MYP·DP 근거 판별 / 순서 조직 및 우리말 서술 연계',
+        '확장 · 사고력 서답 유형 (3종)',
+        '근거 판별 / 순서 조직 및 우리말 서술 연계',
         'emerald',
         ibExtensionFormats
       )}
 
-      {/* 실시간 IB 출제 설계표 미리보기 (N문항 연동) */}
+      {/* 실시간 출제 설계표 미리보기 (N문항 연동) */}
       <div className="rounded-xl bg-[#09396A] text-white p-3.5 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-xs font-extrabold">
             <BookOpenCheck className="w-4 h-4 text-sky-300" />
-            실시간 IB형 문항 배정 설계표 ({params.itemCount}문항 연동 미리보기)
+            실시간 문항 배정 설계표 ({params.itemCount}문항 연동 미리보기)
           </div>
           <span className="text-[10px] text-blue-200">
-            IB Markscheme(허용/불허·부분점수) 및 수행지시어 자동 연계
+            상세 채점기준표(허용/불허·부분점수) 및 수행지시어 자동 연계
           </span>
         </div>
 
@@ -1001,7 +1001,7 @@ export const QuestionDistributionPanel: React.FC<QuestionDistributionPanelProps>
                         : 'bg-emerald-400/25 text-emerald-100'
                     }`}
                   >
-                    {isPaper2 ? 'Paper 2' : 'IB 확장'}
+                    {isPaper2 ? '핵심 유형' : '확장 서답'}
                   </span>
                 </div>
                 <div className="text-xs font-bold text-white truncate">

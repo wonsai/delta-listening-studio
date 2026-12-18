@@ -56,7 +56,7 @@ export const LandingIntro: React.FC<LandingIntroProps> = ({ onEnter }) => {
                 문항 설계 · 인라인 편집
               </h2>
               <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                IB 서답·선택형 채점 기준표 및 5지선다 객관식 문항 편집 지원
+                확장·통합 서답·선택형 채점 기준표 및 5지선다 객관식 문항 편집 지원
               </p>
             </div>
 

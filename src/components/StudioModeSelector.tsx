@@ -122,7 +122,7 @@ export const StudioModeSelector: React.FC<StudioModeSelectorProps> = ({
                 <li className="flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-[#357DC7] shrink-0" />
                   <span>
-                    <b>IB Paper 2 기출 유형</b> &amp; <b>수능 영어 듣기(1~17번)</b> 맞춤 문항 출제
+                    <b>확장·통합 서답/선택형(A·B형)</b> &amp; <b>수능 영어 듣기(1~17번)</b> 맞춤 문항 출제
                   </span>
                 </li>
                 <li className="flex items-center gap-2">

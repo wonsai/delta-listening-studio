@@ -231,7 +231,7 @@ export const Step3Editor: React.FC<Step3Props> = ({
       evalMethod: isConstructed
         ? '정기시험 혹은 수행평가(서술형/서답형)'
         : fmt === 'ib_mcq_3'
-        ? 'IB형 영어듣기 평가(3지선다 선택형)'
+        ? '확장·통합형 영어듣기 평가(3지선다 선택형)'
         : '정기시험(선택형)',
     });
   };
@@ -1218,7 +1218,7 @@ export const Step3Editor: React.FC<Step3Props> = ({
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <label className="block text-xs font-bold text-slate-700">
                             {isIb3Choice
-                              ? 'IB 3지선다 선택지 (A·B·C) 및 정답 지정 (라디오 버튼 클릭으로 정답 선택)'
+                              ? '3지선다 선택지 (A·B·C) 및 정답 지정 (라디오 버튼 클릭으로 정답 선택)'
                               : '5지선다 선택지 및 정답 지정 (라디오 버튼 클릭으로 정답 선택)'}
                           </label>
                           <div className="flex flex-wrap items-center gap-1.5">

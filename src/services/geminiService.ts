@@ -812,7 +812,7 @@ function normalizeGeneratedItem(
       : params.mode === 'std'
       ? '수능형 영어듣기평가(5지선다 객관식)'
       : questionFormat === 'ib_mcq_3'
-      ? 'IB형 영어듣기 평가(3지선다 선택형)'
+      ? '확장·통합형 영어듣기 평가(3지선다 선택형)'
       : '정기시험(선택형)',
     achievementStandard: canonicalizeAchievementStandard(
       String(raw.achievementStandard || ''),

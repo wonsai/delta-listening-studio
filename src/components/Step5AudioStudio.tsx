@@ -2330,7 +2330,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                       {item.isConstructedResponse
                         ? '서답형'
                         : item.questionFormat === 'ib_mcq_3'
-                        ? 'IB 3지선다 선택형'
+                        ? '3지선다 선택형'
                         : '5지선다 선택형'}
                     </span>
                     <span className="text-xs font-bold text-slate-800">
