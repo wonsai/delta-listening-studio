@@ -1,24 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   KeyRound,
-  CheckCircle2,
-  AlertCircle,
   Download,
   Upload,
-  X,
-  ExternalLink,
-  Loader2,
   ChevronDown,
   ChevronUp,
   Home,
   LayoutGrid,
 } from 'lucide-react';
-import {
-  GEMINI_MODEL_OPTIONS,
-  getSavedModelPreference,
-  saveModelPreference,
-  testGeminiApiKey,
-} from '../services/geminiService';
+import { ApiKeyModal } from './ApiKeyModal';
 
 export type WorkspaceMode = 'select' | 'audio' | 'exam';
 
@@ -70,10 +60,6 @@ export const Header: React.FC<HeaderProps> = ({
       : [];
   const badgeStepNum = workspaceMode === 'audio' ? 1 : 3;
   const [showKeyModal, setShowKeyModal] = useState(false);
-  const [draftKey, setDraftKey] = useState(apiKey);
-  const [draftModel, setDraftModel] = useState<string>(() => getSavedModelPreference());
-  const [testing, setTesting] = useState(false);
-  const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
 
   // 스크롤 다운 시 상단 메뉴 자동 축소 상태 (히스테리시스 + 문서 높이 보존으로 떨림 원천 방지)
   const [isScrolled, setIsScrolled] = useState(false);
@@ -140,34 +126,14 @@ export const Header: React.FC<HeaderProps> = ({
   }, [isCompact, currentStep, workspaceMode]);
 
   const openModal = () => {
-    setDraftKey(apiKey);
-    setDraftModel(getSavedModelPreference());
-    setTestResult(null);
     setShowKeyModal(true);
   };
 
   useEffect(() => {
     if (openApiKeyModalSignal > 0) {
-      setDraftKey(apiKey);
-      setDraftModel(getSavedModelPreference());
-      setTestResult(null);
       setShowKeyModal(true);
     }
   }, [openApiKeyModalSignal]);
-
-  const handleTestKey = async () => {
-    setTesting(true);
-    setTestResult(null);
-    const res = await testGeminiApiKey(draftKey, draftModel);
-    setTestResult(res);
-    setTesting(false);
-  };
-
-  const handleSaveKey = () => {
-    saveModelPreference(draftModel);
-    onSaveApiKey(draftKey.trim());
-    setShowKeyModal(false);
-  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
@@ -513,137 +479,13 @@ export const Header: React.FC<HeaderProps> = ({
         )}
       </div>
 
-      {/* Gemini API 키 설정 모달 */}
-      {showKeyModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-xl max-w-lg w-full overflow-hidden border border-slate-200">
-            <div className="delta-brand-band" />
-            <div className="p-6">
-              <div className="flex items-start justify-between mb-4">
-                <div>
-                  <h2 className="text-lg font-extrabold text-[#09396A] flex items-center gap-2">
-                    <KeyRound className="w-5 h-5 text-[#357DC7]" />
-                    교사 개인 Gemini API 키 설정
-                  </h2>
-                  <p className="text-xs text-slate-500 mt-1">
-                    입력하신 API 키는 외부 서버로 전송되지 않으며, 현재 사용 중인 브라우저(LocalStorage)에만 안전하게 보관됩니다.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowKeyModal(false)}
-                  className="p-1 text-slate-400 hover:text-slate-600 rounded-lg"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                Google AI Studio API Key
-              </label>
-              <input
-                type="password"
-                value={draftKey}
-                onChange={(e) => setDraftKey(e.target.value)}
-                placeholder="AIzaSy..."
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#357DC7] font-mono"
-              />
-
-              <div className="mt-2 flex items-center justify-between text-xs">
-                <a
-                  href="https://aistudio.google.com/app/apikey"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-[#357DC7] font-semibold hover:underline"
-                >
-                  무료 Gemini API 키 발급받기 (Google AI Studio)
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-                <button
-                  type="button"
-                  onClick={handleTestKey}
-                  disabled={testing || !draftKey.trim()}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold disabled:opacity-50"
-                >
-                  {testing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
-                  연결 테스트
-                </button>
-              </div>
-
-              <div className="mt-4 pt-3.5 border-t border-slate-100">
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  AI 출제 모델 우선순위
-                </label>
-                <select
-                  value={draftModel}
-                  onChange={(e) => {
-                    setDraftModel(e.target.value);
-                    setTestResult(null);
-                  }}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#357DC7]"
-                >
-                  {GEMINI_MODEL_OPTIONS.map((opt) => (
-                    <option key={opt.id} value={opt.id}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-                <p className="text-[11px] text-slate-500 mt-1">
-                  {GEMINI_MODEL_OPTIONS.find((o) => o.id === draftModel)?.desc ||
-                    '선택한 모델 호출이 실패하면 사용 가능한 경량 모델로 자동 전환됩니다.'}
-                </p>
-              </div>
-
-              {testResult && (
-                <div
-                  className={`mt-3 p-3 rounded-xl text-xs flex items-start gap-2 ${
-                    testResult.ok
-                      ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                      : 'bg-rose-50 text-rose-800 border border-rose-200'
-                  }`}
-                >
-                  {testResult.ok ? (
-                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
-                  ) : (
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
-                  )}
-                  <span>{testResult.message}</span>
-                </div>
-              )}
-
-              <div className="mt-6 flex items-center justify-end gap-2">
-                {apiKey && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDraftKey('');
-                      onSaveApiKey('');
-                      setShowKeyModal(false);
-                    }}
-                    className="px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 mr-auto"
-                  >
-                    저장된 키 삭제
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setShowKeyModal(false)}
-                  className="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200"
-                >
-                  취소
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSaveKey}
-                  className="px-5 py-2 rounded-xl text-sm font-bold text-white bg-[#09396A] hover:bg-[#0c4b8a]"
-                >
-                  저장하기
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Gemini API 키 설정 및 초보자 발급 튜토리얼 모달 */}
+      <ApiKeyModal
+        isOpen={showKeyModal}
+        apiKey={apiKey}
+        onClose={() => setShowKeyModal(false)}
+        onSaveApiKey={onSaveApiKey}
+      />
     </>
   );
 };
