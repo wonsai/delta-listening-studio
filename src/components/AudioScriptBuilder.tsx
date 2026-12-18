@@ -26,6 +26,7 @@ import {
   detectSpeakers,
   estimateDurationSec,
   formatDuration,
+  formatTranscriptBySpeaker,
 } from '../services/wordUtils';
 
 interface AudioScriptBuilderProps {
@@ -207,6 +208,19 @@ export const AudioScriptBuilder: React.FC<AudioScriptBuilderProps> = ({
     handleUpdateActive({
       transcript: nextText,
       targetWordCount: countTranscriptWords(nextText),
+    });
+  };
+
+  const handleFormatBySpeaker = () => {
+    if (!activeItem || !activeItem.transcript.trim()) return;
+    const formatted = formatTranscriptBySpeaker(activeItem.transcript);
+    const formattedKo = activeItem.koreanTranslation
+      ? formatTranscriptBySpeaker(activeItem.koreanTranslation)
+      : activeItem.koreanTranslation;
+    handleUpdateActive({
+      transcript: formatted,
+      koreanTranslation: formattedKo,
+      targetWordCount: countTranscriptWords(formatted),
     });
   };
 
@@ -537,6 +551,16 @@ export const AudioScriptBuilder: React.FC<AudioScriptBuilderProps> = ({
                     >
                       + N: (안내)
                     </button>
+                    {activeWords > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleFormatBySpeaker}
+                        className="px-2.5 py-1 rounded-lg text-xs font-bold bg-[#EAF2FB] text-[#09396A] border border-[#357DC7]/30 hover:bg-blue-100 transition"
+                        title="한 줄에 섞인 W:, M:, N: 대사를 성우별로 한 줄씩 자동 분리합니다"
+                      >
+                        성우별 줄구분 정리
+                      </button>
+                    )}
                   </div>
 
                   {activeWords === 0 && (

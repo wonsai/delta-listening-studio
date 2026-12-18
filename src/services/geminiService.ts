@@ -32,7 +32,7 @@ import {
   validateListeningItem,
 } from './itemValidator';
 import { buildItemSlotPlan } from './slotPlanner';
-import { countTranscriptWords } from './wordUtils';
+import { countTranscriptWords, formatTranscriptBySpeaker } from './wordUtils';
 
 const STORAGE_KEY = 'delta_authoring_gemini_key';
 const MODEL_STORAGE_KEY = 'delta_authoring_gemini_model';
@@ -627,11 +627,13 @@ const ITEM_SCHEMA = {
     },
     transcript: {
       type: 'STRING',
-      description: '화자 구분(W:, M:)이 명확한 자연스러운 구어체 영어 듣기 대본. 줄바꿈으로 발화 구분.',
+      description:
+        '화자 구분(W:, M:)이 명확한 자연스러운 구어체 영어 듣기 대본. 성우(화자)가 바뀔 때마다 반드시 줄바꿈(\\n)하여 한 줄에는 한 화자의 대사만 작성 (한 줄에 W:와 M:을 이어 쓰기 절대 금지).',
     },
     koreanTranslation: {
       type: 'STRING',
-      description: '듣기 대본의 자연스러운 우리말 해석 (여:, 남: 표기)',
+      description:
+        '듣기 대본의 자연스러운 우리말 해석. 성우(화자)가 바뀔 때마다 반드시 줄바꿈(\\n)하여 여:, 남: 표기.',
     },
     questionPrompt: {
       type: 'STRING',
@@ -790,7 +792,8 @@ function normalizeGeneratedItem(
         ]
     : [];
 
-  const transcript = String(raw.transcript || '').trim();
+  const transcript = formatTranscriptBySpeaker(String(raw.transcript || ''));
+  const koreanTranslation = formatTranscriptBySpeaker(String(raw.koreanTranslation || ''));
   const actualWords = countTranscriptWords(transcript);
 
   return {
@@ -833,7 +836,7 @@ function normalizeGeneratedItem(
     materialType: String(raw.materialType || ''),
     source: '자체 제작(AI 생성)',
     transcript,
-    koreanTranslation: String(raw.koreanTranslation || ''),
+    koreanTranslation,
     questionPrompt: String(raw.questionPrompt || '').replace(/^문항\s*[:：]\s*/, '').trim(),
     stimulusTitle: String(raw.stimulusTitle || '').trim(),
     stimulusBody: String(raw.stimulusBody || '').trim(),
@@ -954,8 +957,10 @@ export async function generateListeningItems(
 - 서답형 문항(ib_multi_true, ib_speaker_match, ib_match_info, gap_poster, short_en, tf_justify, ib_order, short_kr)은 학생이 귀로 듣고 노트테이킹·기억할 수 있는 핵심 정보(날짜, 장소, 행동, 의도, 이유, 관점 등)만 물어야 하며, 철자가 지나치게 까다로운 저빈도 고유명사나 긴 원문 문장 그대로 받아쓰기를 요구하지 마세요.
 
 [핵심 출제 원칙]
-1. 화자 표기 및 담화·대화 유형 엄수:
+1. 화자 표기 및 성우별 줄바꿈·담화 유형 엄수:
    - 영어 대본(transcript)의 모든 발화 줄은 반드시 "W: " (여자) 또는 "M: " (남자)로 시작해야 합니다.
+   - **성우별 줄바꿈 필수**: 화자(성우)가 바뀔 때마다 반드시 줄바꿈(\n)으로 구분하여 **한 줄에는 오직 한 화자의 대사만** 작성하세요. (❌ 절대 금지: "W: Hi. M: Hello." 처럼 한 줄에 W:와 M:을 섞어 쓰기 → ✅ 필수: "W: Hi.\nM: Hello.")
+   - 우리말 해석(koreanTranslation) 역시 화자("여: ", "남: ")가 바뀔 때마다 반드시 줄바꿈(\n)하여 한 줄에 한 화자씩 작성하세요.
    - 각 문항에 지정된 [담화·대화유형]을 엄격히 따르세요:
      * 대화문 / 인터뷰 / 토론·의견 교환: M과 W 두 화자가 자연스럽게 6~10턴 주고받는 구어체 대화로 작성합니다 (수능 11~12번 짧은응답은 3~4턴, 13~14번 긴응답은 7~10턴).
      * 담화문(안내 방송) / 담화문(음성 메시지) / 담화문(강연·발표) / 담화문(상황 설명): 단독 화자(W: 또는 M: 중 1명, 문항 간 성별 교차)의 완결된 담화문으로 작성합니다.
@@ -1334,7 +1339,7 @@ export async function refineSingleItem(
 1. 원어민 자연 구어체: 한국어 직역(예: meteorological center, ecological transition 등)과 일상 대화에 어색한 문어체/전문어(utilize, commence, relocate, rectify 등)를 피하고 원어민이 실제 말하는 쉬운 구어 표현으로 작성하세요.
    - 현재 난이도 기준(${currentItem.difficulty} / ${currentItem.vocabLevelLabel}): ${difficultyGuide}
 2. 듣기 평가 전용(Audio-Only) 타당도: 학생에게는 대본이 제공되지 않습니다. 발문·상자·보기에 "대본을 보고", "대본에서 찾아", "지문에서", "윗글", "읽고", "transcript/passage" 같은 읽기 표현을 절대 사용하지 마세요.
-3. 일관성 유지: 대본(transcript) 수정 시 화자 표기(W:, M:)를 유지하고, 발문·모범답안·선택지·채점기준(최고점=totalMarks)·해설·우리말 해석이 수정된 대본과 완벽히 일치하도록 함께 업데이트하세요.
+3. 일관성 및 성우별 줄바꿈 유지: 대본(transcript) 수정 시 화자 표기(W:, M:)가 바뀔 때마다 반드시 줄바꿈(\n)하여 한 줄에 한 화자의 대사만 작성하고(우리말 해석도 여:, 남: 줄바꿈), 발문·모범답안·선택지·채점기준(최고점=totalMarks)·해설·우리말 해석이 수정된 대본과 완벽히 일치하도록 함께 업데이트하세요.
 4. 선택형 문항(5개 ①~⑤ 선택지 및 correctChoice 1~5)의 경우 교사가 별도로 언어를 지정하지 않았다면 현재 선택지 언어(또는 유형 기본값: ${
     defaultMcqOptLang === 'en' ? '영어 보기' : '한국어 보기'
   })와 병렬 구조, 길이순(또는 논리적 오름차순) 배열 원칙을 유지하세요.`;
@@ -1471,11 +1476,12 @@ export async function generateAudioScriptsOnly(
             transcript: {
               type: 'STRING',
               description:
-                '모든 발화 줄이 반드시 "W: " 또는 "M: "로 시작하는 자연스러운 원어민 구어체 영어 듣기 대본 (줄바꿈으로 화자 구분)',
+                '모든 발화 줄이 반드시 "W: " 또는 "M: "로 시작하는 자연스러운 원어민 구어체 영어 듣기 대본. 성우(화자)가 바뀔 때마다 반드시 줄바꿈(\\n)하여 한 줄에 한 화자만 작성 (한 줄에 W:와 M: 동시 작성 금지).',
             },
             koreanTranslation: {
               type: 'STRING',
-              description: '대본의 자연스러운 우리말 해석 (여:, 남: 표기)',
+              description:
+                '대본의 자연스러운 우리말 해석. 성우(화자)가 바뀔 때마다 반드시 줄바꿈(\\n)하여 여:, 남: 표기.',
             },
           },
           required: ['title', 'transcript', 'koreanTranslation'],
@@ -1489,7 +1495,7 @@ export async function generateAudioScriptsOnly(
 보기·문항·채점기준은 일절 작성하지 말고, 오직 **원어민 TTS 음성 합성에 즉시 사용할 수 있는 자연스러운 구어체 영어 대본(transcript)**과 참고용 우리말 해석만 작성하세요.
 
 [필수 원칙]
-1. 화자 표기 엄수: 모든 발화 줄은 반드시 "W: "(여자) 또는 "M: "(남자)로 시작해야 합니다.
+1. 화자 표기 및 성우별 줄바꿈 엄수: 모든 발화 줄은 반드시 "W: "(여자) 또는 "M: "(남자)로 시작해야 하며, 성우가 바뀔 때마다 반드시 줄바꿈(\n)하여 **한 줄에는 한 화자의 대사만** 작성하세요 ("W: ... M: ..."처럼 한 줄에 두 성우를 이어 쓰지 마세요. 우리말 해석도 "여: ...\n남: ..."으로 줄바꿈 필수).
    - ${
      isDialogue
        ? '두 화자(W:, M:)가 자연스럽게 6~10턴 주고받는 구어체 대화로 작성하세요.'
@@ -1537,7 +1543,8 @@ export async function generateAudioScriptsOnly(
 
   const now = Date.now();
   return rawScripts.map((sc, idx) => {
-    const transcript = String(sc.transcript || '').trim();
+    const transcript = formatTranscriptBySpeaker(String(sc.transcript || ''));
+    const koreanTranslation = formatTranscriptBySpeaker(String(sc.koreanTranslation || ''));
     const title = String(sc.title || `${req.textType} 대본 ${idx + 1}`).trim();
     return {
       id: `audio-${now}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
@@ -1564,7 +1571,7 @@ export async function generateAudioScriptsOnly(
       materialType: req.textType,
       source: '음원 전용(AI 대본)',
       transcript,
-      koreanTranslation: String(sc.koreanTranslation || '').trim(),
+      koreanTranslation,
       questionPrompt: '',
       stimulusTitle: '',
       stimulusBody: '',
@@ -1667,7 +1674,7 @@ export function buildManualWebPrompt(params: GenerationParams): string {
 ${blueprintLines}
 
 [3. 절대 준수 출제 원칙]
-1) 자연스러운 원어민 구어체(Natural Spoken English)로 작성하며, 대화문은 반드시 "W: "(여자)와 "M: "(남자)로 시작하는 줄바꿈 형식으로 작성합니다. 단독 담화문은 W: 또는 M: 중 한 화자로 작성합니다.
+1) 자연스러운 원어민 구어체(Natural Spoken English)로 작성하며, 대화문은 성우가 바뀔 때마다 반드시 줄바꿈(\\n)하여 한 줄에 한 화자("W: " 또는 "M: ")만 오도록 작성합니다(한 줄에 W:와 M: 동시 작성 금지). 단독 담화문은 W: 또는 M: 중 한 화자로 작성합니다.
 2) 학생에게는 대본이 제공되지 않으므로 발문·상자·선지에 "대본을 보고 / 지문을 읽고 / 윗글 / transcript / passage" 같은 읽기 평가 표현을 절대 쓰지 마세요.
 3) 5지선다(mcq_5, ib_mcq_3)는 options 배열에 정확히 5개 선택지(①~⑤ 기호 제외)를 넣고 correctChoice는 1~5 숫자로 지정하세요.
 4) 서답형(gap_poster, ib_multi_true, short_en, ib_speaker_match, ib_match_info, tf_justify, ib_order, short_kr)은 stimulusTitle·stimulusBody에 학생용 활동지/표/보기를 작성하고, modelAnswer·totalMarks·rubricRows(최고점=totalMarks)를 충실히 채우세요.

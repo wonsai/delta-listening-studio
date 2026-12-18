@@ -48,6 +48,7 @@ import {
   detectSpeakers,
   estimateDurationSec,
   formatDuration,
+  formatTranscriptBySpeaker,
   parseStimulusSegments,
   serializeTableToPipe,
 } from '../services/wordUtils';
@@ -932,9 +933,31 @@ export const Step3Editor: React.FC<Step3Props> = ({
                       <span>
                         줄 앞에 <b>W:</b> (여자), <b>M:</b> (남자), <b>N:</b> (안내)로 화자를 구분하면 원어민 음성이 화자별로 분리 합성됩니다.
                       </span>
-                      <span className="font-bold text-[#09396A]">
-                        화자: {speakers.length ? speakers.join(', ') : '없음'} · 총 {wordCount}단어 ({formatDuration(estSec)})
-                      </span>
+                      <div className="flex items-center gap-2">
+                        {item.transcript.trim().length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextTranscript = formatTranscriptBySpeaker(item.transcript);
+                              const nextKo = item.koreanTranslation
+                                ? formatTranscriptBySpeaker(item.koreanTranslation)
+                                : item.koreanTranslation;
+                              onUpdateItem(item.id, {
+                                transcript: nextTranscript,
+                                koreanTranslation: nextKo,
+                                targetWordCount: countTranscriptWords(nextTranscript),
+                              });
+                            }}
+                            className="px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-[#EAF2FB] text-[#09396A] border border-[#357DC7]/30 hover:bg-blue-100 transition"
+                            title="한 줄에 섞인 W:, M:, 여:, 남: 대사를 성우별로 한 줄씩 분리합니다"
+                          >
+                            성우별 줄구분
+                          </button>
+                        )}
+                        <span className="font-bold text-[#09396A]">
+                          화자: {speakers.length ? speakers.join(', ') : '없음'} · 총 {wordCount}단어 ({formatDuration(estSec)})
+                        </span>
+                      </div>
                     </div>
 
                     <textarea

@@ -26,7 +26,204 @@ const SPK_MAP: Record<string, string> = {
   '안내': 'N',
 };
 
-const NAME_RE = /^\s*([A-Za-z가-힣][A-Za-z가-힣 .]{0,20}?)\s*[:：]\s*(.*)$/;
+const NAME_RE = /^\s*([A-Za-z가-힣][A-Za-z0-9가-힣 .]{0,20}?)\s*[:：]\s*(.*)$/;
+
+const NON_SPEAKER_PRECEDING_WORDS_RE =
+  /\b(?:size|type|plan|option|group|model|part|section|class|grade|room|zone|hall|line|gate|building|vitamin|exhibit|item|choice|step|figure|table)\s+$/i;
+
+const NON_SPEAKER_LABELS = new Set([
+  'note',
+  'notes',
+  'tip',
+  'tips',
+  'warning',
+  'caution',
+  'notice',
+  'hint',
+  'rule',
+  'step',
+  'example',
+  'time',
+  'date',
+  'place',
+  'location',
+  'topic',
+  'title',
+  'subject',
+  'price',
+  'cost',
+  'fee',
+  'website',
+  'http',
+  'https',
+  'monday',
+  'tuesday',
+  'wednesday',
+  'thursday',
+  'friday',
+  'saturday',
+  'sunday',
+  '참고',
+  '주의',
+  '예시',
+  '장소',
+  '일시',
+  '시간',
+  '주제',
+  '문의',
+]);
+
+const EXPLICIT_SPEAKER_TAG_SOURCE =
+  '(?:W1|W2|M1|M2|S1|S2|W|M|N|B|G|' +
+  '[Ww]oman(?:\\s*\\d+)?|[Mm]an(?:\\s*\\d+)?|[Bb]oy(?:\\s*\\d+)?|[Gg]irl(?:\\s*\\d+)?|' +
+  '[Nn]arrator|[Aa]nnouncer|[Hh]ost|[Gg]uest(?:\\s*\\d+)?|[Ii]nterviewer|[Ii]nterviewee|' +
+  '[Ss]peaker\\s*(?:[A-Za-z]|\\d+)|[Ss]tudent\\s*(?:[A-Za-z]|\\d+)|[Pp]erson\\s*(?:[A-Za-z]|\\d+)|' +
+  '여(?:\\s*\\d+)?|남(?:\\s*\\d+)?|여자(?:\\s*\\d+)?|남자(?:\\s*\\d+)?|' +
+  '소녀(?:\\s*\\d+)?|소년(?:\\s*\\d+)?|해설|안내(?:\\s*방송)?|진행자|성우|화자\\s*[A-Za-z0-9가-힣]+)';
+
+const EXPLICIT_SPEAKER_ONLY_RE = new RegExp(`^${EXPLICIT_SPEAKER_TAG_SOURCE}$`);
+
+function canonicalizeSpeakerLabel(rawTag: string): string {
+  const trimmed = rawTag.trim().replace(/\s+/g, ' ');
+  const lower = trimmed.toLowerCase();
+  if (lower === 'w' || lower === 'woman') return 'W';
+  if (lower === 'm' || lower === 'man') return 'M';
+  if (lower === 'n' || lower === 'narrator') return 'N';
+  return trimmed;
+}
+
+/**
+ * 한 줄 안에 섞여 있는 여러 화자 발화(예: "W: Hi! M: Hello. W: How are you?")를
+ * 성우(화자)별 개별 줄 배열로 안전하게 분리합니다.
+ */
+export function splitLineIntoSpeakerTurns(rawLine: string): string[] {
+  const cleanedLine = String(rawLine || '')
+    // **W:** 또는 **W**: 같은 마크다운 굵게 표기 제거
+    .replace(/\*\*([A-Za-z가-힣][A-Za-z0-9가-힣 ]{0,16}?)\*\*\s*([:：])/g, '$1$2')
+    .replace(/\*\*([A-Za-z가-힣][A-Za-z0-9가-힣 ]{0,16}?[:：])\*\*/g, '$1')
+    .trim();
+
+  if (!cleanedLine) return [''];
+
+  // 줄 맨 앞의 소문자 w:, m:, n: 도 표준 대문자 W:, M:, N: 으로 보정
+  const normalizedStart = cleanedLine.replace(
+    /^([-•*]\s*)?([wmn])\s*[:：]\s*/,
+    (_, _bullet, ch: string) => `${ch.toUpperCase()}: `
+  );
+
+  const candidateRe = new RegExp(
+    `(${EXPLICIT_SPEAKER_TAG_SOURCE}|[A-Z][a-z]{1,14})\\s*[:：]`,
+    'g'
+  );
+
+  interface TurnHit {
+    startIdx: number;
+    afterColonIdx: number;
+    tag: string;
+  }
+
+  const hits: TurnHit[] = [];
+  let match: RegExpExecArray | null;
+
+  while ((match = candidateRe.exec(normalizedStart)) !== null) {
+    const idx = match.index;
+    const rawTag = match[1].trim();
+    const tagLower = rawTag.toLowerCase();
+    if (NON_SPEAKER_LABELS.has(tagLower)) continue;
+
+    const afterColonIdx = idx + match[0].length;
+    const rest = normalizedStart.slice(afterColonIdx);
+    if (rest.startsWith('//')) continue; // http://, https:// 제외
+
+    const before = normalizedStart.slice(0, idx);
+    const isAtLineStart = idx === 0 || /^\s*[-•*]\s*$/.test(before);
+    const isExplicit = EXPLICIT_SPEAKER_ONLY_RE.test(rawTag);
+
+    if (!isAtLineStart) {
+      const prevChar = normalizedStart[idx - 1];
+      // 앞 글자가 영문/숫자/한글이면 단어 일부(예: AM:, PM:)이므로 제외
+      if (/[A-Za-z0-9가-힣_]/.test(prevChar)) continue;
+      // A.M.: / P.M.: 제외
+      if (rawTag === 'M' && /\b[AP]\.$/i.test(before)) continue;
+      // Size M:, Plan B:, Option B: 등 비화자 수식어 제외
+      if (NON_SPEAKER_PRECEDING_WORDS_RE.test(before)) continue;
+
+      // 단일 알파벳 B:, G: 는 문장 종결 부호 뒤에서만 화자로 인정
+      if (
+        (rawTag === 'B' || rawTag === 'G') &&
+        !/[.?!…~—\-'"”’)\]]\s*$/.test(before)
+      ) {
+        continue;
+      }
+
+      // 일반 대문자 고유명사(예: Minho:, Jenny:)는 이미 줄 앞에 화자가 있고 문장 종결 부호+공백 뒤일 때만 분리
+      if (!isExplicit) {
+        if (hits.length === 0 || !/[.?!…'"”’)\]]\s+$/.test(before)) {
+          continue;
+        }
+      }
+    }
+
+    hits.push({
+      startIdx: idx,
+      afterColonIdx,
+      tag: canonicalizeSpeakerLabel(rawTag),
+    });
+  }
+
+  if (hits.length === 0) {
+    return [normalizedStart];
+  }
+
+  const result: string[] = [];
+
+  // 첫 화자 기호 앞에 효과음 지시문(예: [Cellphone rings.]) 등이 있으면 별도 줄로 보존
+  const leadingPrefix = normalizedStart
+    .slice(0, hits[0].startIdx)
+    .replace(/^\s*[-•*]\s*/, '')
+    .trim();
+  if (leadingPrefix) {
+    result.push(leadingPrefix);
+  }
+
+  for (let i = 0; i < hits.length; i++) {
+    const cur = hits[i];
+    const nextStart = i + 1 < hits.length ? hits[i + 1].startIdx : normalizedStart.length;
+    const utterance = normalizedStart
+      .slice(cur.afterColonIdx, nextStart)
+      .replace(/\s+[-•*]\s*$/, '')
+      .trim();
+    result.push(utterance ? `${cur.tag}: ${utterance}` : `${cur.tag}:`);
+  }
+
+  return result;
+}
+
+/**
+ * AI가 생성하거나 붙여넣은 대본/우리말 해석에서 한 줄에 섞여 나온 화자(W:, M:, N:, 여:, 남: 등)를
+ * 성우별로 깔끔하게 한 줄씩 줄바꿈(\n)하여 정규화합니다.
+ */
+export function formatTranscriptBySpeaker(rawText: string): string {
+  if (!rawText) return '';
+
+  const unescaped = String(rawText)
+    .replace(/\\r\\n/g, '\n')
+    .replace(/\\n/g, '\n')
+    .replace(/\r\n?/g, '\n');
+
+  const outLines: string[] = [];
+  for (const rawLine of unescaped.split('\n')) {
+    const turns = splitLineIntoSpeakerTurns(rawLine);
+    for (const turn of turns) {
+      outLines.push(turn);
+    }
+  }
+
+  return outLines
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
 
 /**
  * 대본 텍스트를 화자별 발화 단위로 분리합니다.
@@ -41,10 +238,11 @@ export function parseScript(
   const lines: string[] = [];
 
   String(text || '')
+    .replace(/\\r\\n/g, '\n')
+    .replace(/\\n/g, '\n')
     .split(/\r?\n/)
     .forEach((line) => {
-      const parts = line.split(/\s+(?=(?:[A-Z][A-Za-z]{0,15}|[가-힣]{1,4})\s*[:：]\s)/);
-      parts.forEach((pt) => lines.push(pt));
+      splitLineIntoSpeakerTurns(line).forEach((pt) => lines.push(pt));
     });
 
   lines.forEach((line) => {

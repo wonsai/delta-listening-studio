@@ -13,6 +13,7 @@ import { GenerationParams, ListeningItem, SubQuestionItem } from '../types/asses
 import {
   countTranscriptWords,
   formatStimulusLinesForHwpx,
+  formatTranscriptBySpeaker,
   hasPipeTable,
 } from './wordUtils';
 
@@ -485,7 +486,9 @@ export async function buildMasterSpecHwpx(
     curRow++;
 
     specTbl.mergeCells(curRow, 0, curRow, 1);
-    const scriptBlocks: CellLineBlock[] = String(item.transcript || '')
+    const scriptBlocks: CellLineBlock[] = formatTranscriptBySpeaker(
+      String(item.transcript || '')
+    )
       .split(/\r?\n/)
       .filter((l) => l.trim().length > 0)
       .map((line) => ({
@@ -508,7 +511,7 @@ export async function buildMasterSpecHwpx(
         charPrId: st.charBodyBold,
         paraPrId: st.paraLeft,
       });
-      String(item.koreanTranslation)
+      formatTranscriptBySpeaker(String(item.koreanTranslation))
         .split(/\r?\n/)
         .filter((l) => l.trim().length > 0)
         .forEach((line) => {
@@ -2082,8 +2085,10 @@ export async function buildAnswerKeyHwpx(
     );
 
     const scriptAndTrans = [
-      it.transcript.trim(),
-      it.koreanTranslation.trim() ? `\n[우리말 해석]\n${it.koreanTranslation.trim()}` : '',
+      formatTranscriptBySpeaker(it.transcript),
+      it.koreanTranslation.trim()
+        ? `\n[우리말 해석]\n${formatTranscriptBySpeaker(it.koreanTranslation)}`
+        : '',
     ]
       .filter(Boolean)
       .join('\n');

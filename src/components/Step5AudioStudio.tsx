@@ -58,6 +58,7 @@ import {
   detectSpeakers,
   estimateDurationSec,
   formatDuration,
+  formatTranscriptBySpeaker,
 } from '../services/wordUtils';
 
 interface Step5AudioStudioProps {
@@ -2467,7 +2468,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                   영어 듣기 대본 확인 ({wc}단어)
                 </summary>
                 <pre className="mt-2 p-3 rounded-lg bg-slate-50 border border-slate-200/80 text-xs text-slate-700 whitespace-pre-wrap font-sans leading-relaxed">
-                  {item.transcript}
+                  {formatTranscriptBySpeaker(item.transcript)}
                 </pre>
               </details>
             </div>

@@ -95,7 +95,10 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
   if (!isOpen) return null;
 
   const trimmedDraft = draftKey.trim();
-  const looksInvalidPrefix = trimmedDraft.length >= 6 && !trimmedDraft.startsWith('AIza');
+  const looksInvalidPrefix =
+    trimmedDraft.length >= 6 &&
+    !trimmedDraft.startsWith('AIza') &&
+    !trimmedDraft.startsWith('AQ.');
 
   const handleTestKey = async () => {
     if (!trimmedDraft) return;
@@ -158,7 +161,7 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
               setTestResult(null);
               setPasteNotice(null);
             }}
-            placeholder="AIzaSy... 로 시작하는 API 키를 붙여넣으세요 (Ctrl+V)"
+            placeholder="복사한 API 키(AQ... 또는 AIza...)를 붙여넣으세요 (Ctrl+V)"
             className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#357DC7] font-mono bg-white"
           />
           <button
@@ -179,8 +182,9 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
           <div className="mt-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800 flex items-start gap-2">
             <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-600" />
             <span>
-              Google AI Studio API 키는 보통 <code className="font-mono font-bold">AIza</code>로 시작합니다.
-              복사 과정에서 다른 글자나 공백이 섞이지 않았는지 확인해 주세요.
+              Google AI Studio API 키는 보통 <code className="font-mono font-bold">AQ.</code> 또는{' '}
+              <code className="font-mono font-bold">AIza</code>로 시작합니다. 프로젝트 번호나 이름이 아닌{' '}
+              <strong>API 키</strong>가 복사되었는지 확인해 주세요.
             </span>
           </div>
         )}
@@ -579,21 +583,21 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
                   {/* 단계별 요약 체크리스트 */}
                   <ol className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs text-slate-700">
                     <li className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
-                      <div className="font-extrabold text-[#09396A] mb-0.5">① Get API key</div>
+                      <div className="font-extrabold text-[#09396A] mb-0.5">① API 키 만들기</div>
                       <div className="text-[11px] text-slate-600">
-                        왼쪽 메뉴에서 <strong>Get API key</strong> 클릭
+                        우측 상단 <strong>[API 키 만들기]</strong> 버튼 클릭
                       </div>
                     </li>
                     <li className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
-                      <div className="font-extrabold text-[#09396A] mb-0.5">②~③ Create API key</div>
+                      <div className="font-extrabold text-[#09396A] mb-0.5">②~③ 프로젝트 선택·생성</div>
                       <div className="text-[11px] text-slate-600">
-                        파란 <strong>Create API key</strong> → 새 프로젝트 선택
+                        프로젝트 선택(없으면 새로 생성) 후 <strong>[키 만들기]</strong> 클릭
                       </div>
                     </li>
                     <li className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
-                      <div className="font-extrabold text-[#09396A] mb-0.5">④ Copy(복사)</div>
+                      <div className="font-extrabold text-[#09396A] mb-0.5">④ 키 복사</div>
                       <div className="text-[11px] text-slate-600">
-                        <code className="font-mono font-bold">AIzaSy...</code> 옆 <strong>Copy</strong> 버튼 클릭
+                        세부정보 창 하단 <strong>[키 복사]</strong> 버튼 클릭
                       </div>
                     </li>
                   </ol>
