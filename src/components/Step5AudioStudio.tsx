@@ -30,6 +30,8 @@ import {
   Trash2,
   Wand2,
   Radio,
+  Pencil,
+  X,
 } from 'lucide-react';
 import {
   GenerationParams,
@@ -46,7 +48,9 @@ import {
   createGapCuePcm,
   createStandaloneChimeBlob,
   decodeAudioMetrics,
+  rebuildSingleItemAudioBlob,
   synthesizeItemMp3,
+  synthesizeKoreanIntroMp3,
 } from '../services/ttsService';
 import { sanitizeFilename, triggerBlobDownload } from '../services/hwpxService';
 import {
@@ -75,10 +79,12 @@ interface Step5AudioStudioProps {
       audioMainBlob?: Blob;
     }
   ) => void;
+  onUpdateItemPrompt?: (itemId: string, prompt: string) => void;
   combinedUrl: string | null;
   combinedBlob: Blob | null;
   onSetCombinedAudio: (blob: Blob | null) => void;
   onBack: () => void;
+  audioOnlyMode?: boolean;
 }
 
 interface CustomStudioClip {
@@ -121,10 +127,12 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
   onChangeTtsConfig,
   apiKey,
   onUpdateItemAudio,
+  onUpdateItemPrompt,
   combinedUrl,
   combinedBlob,
   onSetCombinedAudio,
   onBack,
+  audioOnlyMode = false,
 }) => {
   const [synthesizingId, setSynthesizingId] = useState<string | null>(null);
   const [batchRunning, setBatchRunning] = useState(false);
@@ -132,6 +140,13 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
   const [errorMessage, setErrorMessage] = useState('');
   const [buildingCombined, setBuildingCombined] = useState(false);
   const [showVoiceSettings, setShowVoiceSettings] = useState(true);
+  const [introModalState, setIntroModalState] = useState<{
+    itemId: string;
+    draftPrompt: string;
+  } | null>(null);
+  const [synthesizedPromptById, setSynthesizedPromptById] = useState<
+    Record<string, string>
+  >({});
 
   const cancelBatchRef = useRef(false);
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
@@ -600,33 +615,72 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
     onSetCombinedAudio(null);
   };
 
-  // 우클릭 컨텍스트 메뉴용: 특정 문항 앞에 문항번호·발문 안내 음성 삽입
-  const handleInsertIntroForItem = async (item: ListeningItem) => {
-    if (!apiKey.trim()) {
-      setErrorMessage('문항번호·발문 한국어 안내 멘트를 생성하려면 상단 [API 키 설정]에 Gemini API 키를 입력해 주세요.');
+  // 특정 문항의 문항번호·발문 안내 음성 생성 또는 교체 (발문이 비어 있으면 입력 모달을 열어 직접 입력 유도)
+  const handleInsertIntroForItem = async (
+    item: ListeningItem,
+    promptOverride?: string
+  ) => {
+    const promptText = (promptOverride ?? item.questionPrompt ?? '').trim();
+    if (!promptText) {
+      setIntroModalState({
+        itemId: item.id,
+        draftPrompt: item.questionPrompt || '',
+      });
       return;
     }
+    if (!apiKey.trim()) {
+      setErrorMessage(
+        '문항번호·발문 한국어 안내 멘트를 생성하려면 상단 [API 키 설정]에 Gemini API 키를 입력해 주세요.'
+      );
+      return;
+    }
+
+    onUpdateItemPrompt?.(item.id, promptText);
     setErrorMessage('');
     setSynthesizingId(item.id);
     setProgressText(`${item.itemNo}번 문항 번호·발문 안내 음성 생성 중...`);
     try {
-      const res = await synthesizeItemMp3(
-        {
-          ...item,
-          transcript: `N: ${item.itemNo}번. ${item.questionPrompt || '다음을 듣고 물음에 답하시오.'}`,
-        },
-        { ...ttsConfig, engine: 'gemini', includeChime: false, includeKoreanIntro: false },
-        apiKey
+      const res = await synthesizeKoreanIntroMp3(
+        item.itemNo,
+        promptText,
+        ttsConfig,
+        apiKey,
+        (msg) => setProgressText(msg)
       );
       setHiddenPartIds((prev) => {
         const next = new Set(prev);
         next.delete(`${item.id}::intro`);
         return next;
       });
-      onUpdateItemAudio(item.id, {
-        audioIntroBlob: res.mainBlob,
-      });
+      setSynthesizedPromptById((prev) => ({
+        ...prev,
+        [item.id]: promptText,
+      }));
+
+      const mainBlob = item.audioMainBlob ?? item.audioBlob;
+      if (mainBlob) {
+        setProgressText(`${item.itemNo}번 문항 개별 MP3에 새 발문 음성 반영 중...`);
+        const rebuiltBlob = await rebuildSingleItemAudioBlob({
+          chimeBlob: item.audioChimeBlob,
+          introBlob: res.blob,
+          mainBlob,
+        });
+        const rebuiltUrl = URL.createObjectURL(rebuiltBlob);
+        onUpdateItemAudio(item.id, {
+          audioUrl: rebuiltUrl,
+          audioBlob: rebuiltBlob,
+          audioExt: '.mp3',
+          audioSizeBytes: rebuiltBlob.size,
+          audioIntroBlob: res.blob,
+          audioMainBlob: mainBlob,
+        });
+      } else {
+        onUpdateItemAudio(item.id, {
+          audioIntroBlob: res.blob,
+        });
+      }
       onSetCombinedAudio(null);
+      setIntroModalState(null);
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? err.message : '문항 안내 음성 생성 중 오류가 발생했습니다.'
@@ -1052,6 +1106,12 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
         next.delete(`${item.id}::intro`);
         return next;
       });
+      if (result.introBlob) {
+        setSynthesizedPromptById((prev) => ({
+          ...prev,
+          [item.id]: (item.questionPrompt || '').trim(),
+        }));
+      }
       const url = URL.createObjectURL(result.blob);
       onUpdateItemAudio(item.id, {
         audioUrl: url,
@@ -1101,6 +1161,12 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
           next.delete(`${item.id}::intro`);
           return next;
         });
+        if (result.introBlob) {
+          setSynthesizedPromptById((prev) => ({
+            ...prev,
+            [item.id]: (item.questionPrompt || '').trim(),
+          }));
+        }
         const url = URL.createObjectURL(result.blob);
         onUpdateItemAudio(item.id, {
           audioUrl: url,
@@ -1203,7 +1269,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs sm:text-sm font-bold transition"
           >
             <ArrowLeft className="w-4 h-4" />
-            4단계 HWPX 출력
+            {audioOnlyMode ? '1단계 스크립트 준비' : '4단계 HWPX 출력'}
           </button>
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -1211,7 +1277,9 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                 AUDIO STUDIO
               </span>
               <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
-                5단계 · 듣기 음성 편집 스튜디오
+                {audioOnlyMode
+                  ? '2단계 · 듣기 음성 편집 스튜디오'
+                  : '5단계 · 듣기 음성 편집 스튜디오'}
               </h2>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -1781,6 +1849,53 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
               </div>
             </div>
 
+            {/* 발문 안내 파트 선택 시: 발문 텍스트 바로 수정 & 음성 교체 */}
+            {selectedNode.kind === 'intro_part' && (() => {
+              const partInfo = partClipMap.get(selectedNode.id);
+              const parentItem = partInfo ? itemMap.get(partInfo.parentItemId) : undefined;
+              if (!parentItem) return null;
+              const isBusyParent = synthesizingId === parentItem.id;
+              return (
+                <div className="bg-violet-950/40 border border-violet-500/40 rounded-xl p-3 flex flex-wrap items-center gap-2.5">
+                  <span className="text-[11px] font-extrabold text-violet-200 shrink-0 flex items-center gap-1">
+                    <Mic2 className="w-3.5 h-3.5 text-violet-300" />
+                    #{parentItem.itemNo} 발문 수정:
+                  </span>
+                  <input
+                    type="text"
+                    value={parentItem.questionPrompt || ''}
+                    onChange={(e) =>
+                      onUpdateItemPrompt?.(parentItem.id, e.target.value)
+                    }
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && (parentItem.questionPrompt || '').trim()) {
+                        handleInsertIntroForItem(parentItem);
+                      }
+                    }}
+                    placeholder="발문 안내 멘트를 입력하세요..."
+                    className="flex-1 min-w-[220px] rounded-lg bg-slate-950 border border-violet-500/40 px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-violet-400"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleInsertIntroForItem(parentItem)}
+                    disabled={
+                      isBusyParent ||
+                      batchRunning ||
+                      !(parentItem.questionPrompt || '').trim()
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-violet-500 hover:bg-violet-400 disabled:opacity-45 text-white text-xs font-extrabold transition shrink-0"
+                  >
+                    {isBusyParent ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="w-3.5 h-3.5" />
+                    )}
+                    발문 음성 교체
+                  </button>
+                </div>
+              );
+            })()}
+
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4 text-xs">
               {/* 앞 자르기 (Trim Start) */}
               <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-1.5">
@@ -2152,7 +2267,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                   className="rounded text-[#357DC7]"
                 />
                 <span className="font-semibold">
-                  한국어 문항 번호·발문 내레이션 포함 (Gemini TTS 전용)
+                  한국어 문항 번호·발문 내레이션 포함 (Gemini TTS 전용 · 발문이 입력된 항목만 생성)
                 </span>
               </label>
             </div>
@@ -2227,9 +2342,73 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                       {formatDuration(Math.round(displaySec))}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-600 truncate">
-                    {item.questionPrompt || '(문항 발문이 아직 입력되지 않았습니다)'}
-                  </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <div className="flex items-center gap-1.5 flex-1 min-w-[240px]">
+                      <span className="text-[11px] font-bold text-violet-700 bg-violet-50 border border-violet-200 px-2 py-1 rounded-lg shrink-0">
+                        발문 안내
+                      </span>
+                      <input
+                        type="text"
+                        value={item.questionPrompt || ''}
+                        onChange={(e) =>
+                          onUpdateItemPrompt?.(item.id, e.target.value)
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && (item.questionPrompt || '').trim()) {
+                            handleInsertIntroForItem(item);
+                          }
+                        }}
+                        placeholder="발문을 직접 입력하면 바로 발문 음성을 생성할 수 있습니다 (비워두면 생성 안 함)"
+                        className="flex-1 min-w-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-violet-400 focus:ring-1 focus:ring-violet-200"
+                      />
+                    </div>
+                    {(() => {
+                      const trimmedPrompt = (item.questionPrompt || '').trim();
+                      const hasIntroAudio = Boolean(
+                        item.audioIntroBlob && !hiddenPartIds.has(`${item.id}::intro`)
+                      );
+                      const lastSynthPrompt = synthesizedPromptById[item.id];
+                      const isPromptModified =
+                        hasIntroAudio &&
+                        lastSynthPrompt !== undefined &&
+                        lastSynthPrompt !== trimmedPrompt;
+
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => handleInsertIntroForItem(item)}
+                          disabled={isBusy || batchRunning || !trimmedPrompt}
+                          title={
+                            !trimmedPrompt
+                              ? '먼저 왼쪽 입력칸에 발문을 입력해 주세요.'
+                              : hasIntroAudio
+                              ? '수정한 발문으로 안내 음성을 새로 생성하여 교체합니다.'
+                              : '입력한 발문으로 한국어 안내 음성을 바로 생성해 삽입합니다.'
+                          }
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition shrink-0 disabled:opacity-40 disabled:cursor-not-allowed ${
+                            isPromptModified
+                              ? 'bg-amber-500 hover:bg-amber-600 text-white border-amber-500 shadow-xs'
+                              : hasIntroAudio
+                              ? 'bg-violet-50 hover:bg-violet-100 text-violet-800 border-violet-300'
+                              : 'bg-violet-600 hover:bg-violet-700 text-white border-violet-600'
+                          }`}
+                        >
+                          {isBusy ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : hasIntroAudio ? (
+                            <RefreshCw className="w-3 h-3" />
+                          ) : (
+                            <Mic2 className="w-3 h-3" />
+                          )}
+                          {isPromptModified
+                            ? '수정됨 · 발문 음성 교체'
+                            : hasIntroAudio
+                            ? '발문 음성 교체'
+                            : '발문 음성 바로 생성'}
+                        </button>
+                      );
+                    })()}
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -2347,12 +2526,17 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                   type="button"
                   onClick={() => {
                     setContextMenu(null);
-                    handleInsertIntroForItem(ctxNode.item!);
+                    setIntroModalState({
+                      itemId: ctxNode.item!.id,
+                      draftPrompt: ctxNode.item!.questionPrompt || '',
+                    });
                   }}
                   className="w-full px-3 py-2 text-left hover:bg-slate-800 flex items-center gap-2 font-semibold"
                 >
                   <Mic2 className="w-3.5 h-3.5 text-violet-400" />
-                  문항번호·발문 안내 넣기
+                  {ctxNode.item.audioIntroBlob && !hiddenPartIds.has(`${ctxNode.item.id}::intro`)
+                    ? '발문 수정 · 음성 교체'
+                    : '발문 직접 입력 · 안내 넣기'}
                 </button>
                 <button
                   type="button"
@@ -2381,6 +2565,28 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
               </>
             )}
 
+            {ctxNode.kind === 'intro_part' && (() => {
+              const partInfo = partClipMap.get(ctxNode.id);
+              const parentItem = partInfo ? itemMap.get(partInfo.parentItemId) : undefined;
+              if (!parentItem) return null;
+              return (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setContextMenu(null);
+                    setIntroModalState({
+                      itemId: parentItem.id,
+                      draftPrompt: parentItem.questionPrompt || '',
+                    });
+                  }}
+                  className="w-full px-3 py-2 text-left hover:bg-slate-800 flex items-center gap-2 font-semibold"
+                >
+                  <Pencil className="w-3.5 h-3.5 text-violet-400" />
+                  발문 수정 · 음성 교체
+                </button>
+              );
+            })()}
+
             <button
               type="button"
               onClick={() => {
@@ -2406,6 +2612,142 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                 타임라인에서 삭제
               </button>
             )}
+          </div>
+        );
+      })()}
+
+      {/* 발문 입력 · 수정 후 즉시 음성 생성/교체 모달 */}
+      {introModalState && (() => {
+        const targetItem = itemMap.get(introModalState.itemId);
+        if (!targetItem) return null;
+        const hasExistingIntro = Boolean(
+          targetItem.audioIntroBlob && !hiddenPartIds.has(`${targetItem.id}::intro`)
+        );
+        const isBusyTarget = synthesizingId === targetItem.id;
+        const trimmedDraft = introModalState.draftPrompt.trim();
+
+        const QUICK_PROMPTS = [
+          '다음을 듣고, 물음에 답하시오.',
+          '대화를 듣고, 여자의 마지막 말에 대한 남자의 응답으로 가장 적절한 것을 고르시오.',
+          '대화를 듣고, 남자의 마지막 말에 대한 여자의 응답으로 가장 적절한 것을 고르시오.',
+          '다음을 듣고, 방송의 목적으로 가장 적절한 것을 고르시오.',
+        ];
+
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => !isBusyTarget && setIntroModalState(null)}
+          >
+            <div
+              className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-5 py-4 bg-violet-50 border-b border-violet-200/80 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Mic2 className="w-4 h-4 text-violet-700" />
+                  <h3 className="text-sm font-extrabold text-violet-950">
+                    #{targetItem.itemNo}번 문항 ·{' '}
+                    {hasExistingIntro ? '발문 수정 및 음성 교체' : '발문 입력 및 안내 음성 생성'}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => !isBusyTarget && setIntroModalState(null)}
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-white/70"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                    안내 방송으로 읽을 발문 내용 ({targetItem.itemNo}번. 뒤에 이어서 읽습니다)
+                  </label>
+                  <textarea
+                    rows={3}
+                    autoFocus
+                    value={introModalState.draftPrompt}
+                    onChange={(e) =>
+                      setIntroModalState((prev) =>
+                        prev ? { ...prev, draftPrompt: e.target.value } : null
+                      )
+                    }
+                    placeholder="예: 대화를 듣고, 두 사람이 만나기로 한 시각을 고르시오."
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-100"
+                  />
+                  {!trimmedDraft && (
+                    <p className="text-[11px] text-amber-700 mt-1 font-medium">
+                      발문을 입력해야 안내 음성을 생성할 수 있습니다.
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <p className="text-[11px] font-bold text-slate-500 mb-1.5">
+                    자주 쓰는 발문 빠르게 넣기
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {QUICK_PROMPTS.map((tpl) => (
+                      <button
+                        key={tpl}
+                        type="button"
+                        onClick={() =>
+                          setIntroModalState((prev) =>
+                            prev ? { ...prev, draftPrompt: tpl } : null
+                          )
+                        }
+                        className="text-[11px] px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-violet-50 hover:text-violet-800 text-slate-600 border border-slate-200 transition text-left"
+                      >
+                        {tpl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {!apiKey.trim() && (
+                  <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800 font-medium">
+                    한국어 발문 음성은 Gemini TTS를 사용합니다. 상단 [API 키 설정]에 키를 입력해 주세요.
+                  </div>
+                )}
+
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    disabled={isBusyTarget}
+                    onClick={() => setIntroModalState(null)}
+                    className="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                  >
+                    취소
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isBusyTarget || !trimmedDraft || !apiKey.trim()}
+                    onClick={() =>
+                      handleInsertIntroForItem(targetItem, introModalState.draftPrompt)
+                    }
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-45 text-white text-xs font-extrabold shadow-sm transition"
+                  >
+                    {isBusyTarget ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        발문 음성 생성 중...
+                      </>
+                    ) : hasExistingIntro ? (
+                      <>
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        수정 후 발문 음성 교체
+                      </>
+                    ) : (
+                      <>
+                        <Mic2 className="w-3.5 h-3.5" />
+                        발문 음성 바로 생성
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
         );
       })()}

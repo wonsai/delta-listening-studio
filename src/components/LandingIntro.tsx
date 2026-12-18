@@ -17,7 +17,7 @@ export const LandingIntro: React.FC<LandingIntroProps> = ({ onEnter }) => {
           </div>
 
           <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#09396A] mt-4">
-            DELTA 출제 스튜디오
+            DELTA 영어 듣기 평가 지원 스튜디오
           </h1>
 
           <p className="text-sm sm:text-base text-slate-600 mt-2.5 max-w-xl mx-auto leading-relaxed font-medium">
@@ -80,7 +80,7 @@ export const LandingIntro: React.FC<LandingIntroProps> = ({ onEnter }) => {
           <span className="inline-flex items-center gap-2">
             <span>
               <strong className="text-[#09396A]">
-                DELTA 영어듣기 출제 스튜디오
+                DELTA 영어 듣기 평가 지원 스튜디오
               </strong>{' '}
               · 2022 개정 교육과정 성취기준
             </span>

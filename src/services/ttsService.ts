@@ -560,14 +560,15 @@ export async function synthesizeItemMp3(
       );
     }
 
-    // 한국어 문항 번호 안내 멘트 옵션 (Gemini TTS는 한국어·영어 모두 자연스럽게 지원)
-    if (config.includeKoreanIntro) {
+    // 한국어 문항 번호 안내 멘트 옵션 (발문이 실제로 입력된 경우에만 생성)
+    const trimmedPrompt = (item.questionPrompt || '').trim();
+    if (config.includeKoreanIntro && trimmedPrompt.length > 0) {
       onProgress?.(`${item.itemNo}번 문항 안내 멘트 생성 중 (${FIXED_GEMINI_TTS_MODEL})...`);
       introPcm = await callGeminiSingleOrDualTts(
         apiKey,
         [
           {
-            text: `${item.itemNo}번. ${item.questionPrompt}`,
+            text: `${item.itemNo}번. ${trimmedPrompt}`,
             style: 'calm, clear Korean listening exam announcer tone',
           },
         ],
@@ -982,4 +983,64 @@ export async function buildCombinedExamMp3(
     })),
     onProgress
   );
+}
+
+/**
+ * 단일 문항의 한국어 문항 번호·발문 안내 음성만 독립적으로 합성합니다.
+ * 발문이 비어 있으면 합성하지 않고 오류를 반환합니다.
+ */
+export async function synthesizeKoreanIntroMp3(
+  itemNo: number,
+  promptText: string,
+  config: TtsConfig,
+  apiKey: string,
+  onProgress?: (msg: string) => void
+): Promise<{ blob: Blob; ext: '.mp3' | '.wav' }> {
+  const trimmed = promptText.trim();
+  if (!trimmed) {
+    throw new Error('발문 내용이 비어 있습니다. 발문을 입력한 뒤 음성을 생성해 주세요.');
+  }
+  if (!apiKey.trim()) {
+    throw new Error(
+      '한국어 발문 안내 음성을 생성하려면 상단 [API 키 설정]에 Gemini API 키를 입력해 주세요.'
+    );
+  }
+
+  onProgress?.(`${itemNo}번 문항 발문 안내 음성 생성 중 (${FIXED_GEMINI_TTS_MODEL})...`);
+  const pcm = await callGeminiSingleOrDualTts(
+    apiKey,
+    [
+      {
+        text: `${itemNo}번. ${trimmed}`,
+        style: 'calm, clear Korean listening exam announcer tone',
+      },
+    ],
+    [{ alias: 'Narrator', voiceName: config.geminiVoices.N || 'Kore' }]
+  );
+
+  onProgress?.(`${itemNo}번 발문 음성 MP3 인코딩 중...`);
+  return encodePcm48kBlob(pcm, 24000, config.speed);
+}
+
+/**
+ * 단일 문항의 차임벨·발문·본문 파트를 하나의 개별 MP3 Blob으로 재병합합니다.
+ */
+export async function rebuildSingleItemAudioBlob(parts: {
+  chimeBlob?: Blob;
+  introBlob?: Blob;
+  mainBlob: Blob;
+}): Promise<Blob> {
+  const entries: TimelineAudioClipEntry[] = [];
+  if (parts.chimeBlob) {
+    entries.push({ label: '차임벨', audioBlob: parts.chimeBlob, gapAfterSec: 0 });
+  }
+  if (parts.introBlob) {
+    entries.push({ label: '발문 안내', audioBlob: parts.introBlob, gapAfterSec: 1.2 });
+  }
+  entries.push({ label: '지문 본문', audioBlob: parts.mainBlob, gapAfterSec: 0 });
+
+  if (entries.length === 1) {
+    return parts.mainBlob;
+  }
+  return buildTimelineExamMp3(entries);
 }

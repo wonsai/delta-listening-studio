@@ -194,7 +194,7 @@ export const Header: React.FC<HeaderProps> = ({
                 title="작업 선택 화면(음원 생성 / 문항 생성)으로 이동"
               >
                 <span className="text-sm font-extrabold tracking-tight text-[#09396A]">
-                  DELTA 출제 스튜디오
+                  DELTA 영어 듣기 평가 지원 스튜디오
                 </span>
               </button>
 
@@ -349,7 +349,7 @@ export const Header: React.FC<HeaderProps> = ({
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="text-lg font-extrabold tracking-tight text-[#09396A]">
-                      DELTA 출제 스튜디오
+                      DELTA 영어 듣기 평가 지원 스튜디오
                     </span>
                     <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-[#EAF2FB] text-[#09396A]">
                       {workspaceMode === 'audio'

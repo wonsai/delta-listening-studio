@@ -427,6 +427,12 @@ export const App: React.FC = () => {
     );
   };
 
+  const handleUpdateItemPrompt = (itemId: string, questionPrompt: string) => {
+    setItems((prev) =>
+      prev.map((it) => (it.id === itemId ? { ...it, questionPrompt } : it))
+    );
+  };
+
   const createBlankItem = (itemNo: number, includeOpGuide: boolean): ListeningItem => {
     const vocabMeta =
       VOCAB_LEVELS.find((v) => v.id === params.vocabLevelId) || VOCAB_LEVELS[1];
@@ -905,10 +911,12 @@ export const App: React.FC = () => {
             onChangeTtsConfig={handleChangeTtsConfig}
             apiKey={apiKey}
             onUpdateItemAudio={handleUpdateItemAudio}
+            onUpdateItemPrompt={handleUpdateItemPrompt}
             combinedUrl={combinedUrl}
             combinedBlob={combinedBlob}
             onSetCombinedAudio={handleSetCombinedAudio}
             onBack={() => setAudioStep(1)}
+            audioOnlyMode
           />
         )}
 
@@ -980,6 +988,7 @@ export const App: React.FC = () => {
             onChangeTtsConfig={handleChangeTtsConfig}
             apiKey={apiKey}
             onUpdateItemAudio={handleUpdateItemAudio}
+            onUpdateItemPrompt={handleUpdateItemPrompt}
             combinedUrl={combinedUrl}
             combinedBlob={combinedBlob}
             onSetCombinedAudio={handleSetCombinedAudio}
@@ -992,7 +1001,7 @@ export const App: React.FC = () => {
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-2">
             <span>
-              <strong className="text-[#09396A]">DELTA 영어듣기 출제 스튜디오</strong> · 2022 개정 교육과정 성취기준
+              <strong className="text-[#09396A]">DELTA 영어 듣기 평가 지원 스튜디오</strong> · 2022 개정 교육과정 성취기준
             </span>
           </span>
           <span>교사 출제·인쇄 전용 (원어민 MP3 음원 + 한컴 HWPX 문서 출력)</span>
