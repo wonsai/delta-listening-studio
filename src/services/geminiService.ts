@@ -44,33 +44,33 @@ export const GEMINI_MODEL_OPTIONS: Array<{
 }> = [
   {
     id: 'auto',
-    label: '자동 · 경량/안정 모델 우선 (추천)',
-    desc: 'Flash-Lite / 2.5 Flash 등 성공률이 높고 빠른 모델을 우선 사용합니다.',
-  },
-  {
-    id: 'gemini-2.5-flash-lite',
-    label: 'gemini-2.5-flash-lite (초경량 · 최고 성공률)',
-    desc: '무료·표준 한도가 넉넉하고 응답이 매우 빠릅니다.',
+    label: '자동 · 최신 경량 모델 우선 (추천)',
+    desc: 'Gemini 3.5 Flash-Lite 등 성공률이 높고 빠른 최신 모델을 우선 사용합니다.',
   },
   {
     id: 'gemini-3.5-flash-lite',
-    label: 'gemini-3.5-flash-lite (경량 · 고속)',
-    desc: '최신 경량 Flash-Lite 모델로 빠르고 안정적입니다.',
+    label: 'gemini-3.5-flash-lite (최신 초경량 · 추천)',
+    desc: '최신 경량 Flash-Lite 모델로 응답이 빠르고 안정적입니다.',
   },
   {
-    id: 'gemini-2.5-flash',
-    label: 'gemini-2.5-flash (표준 · 균형)',
-    desc: '품질과 속도의 균형이 좋은 안정 모델입니다.',
+    id: 'gemini-3-flash',
+    label: 'gemini-3-flash (표준 · 균형)',
+    desc: '품질과 속도의 균형이 좋은 Gemini 3 표준 모델입니다.',
   },
   {
-    id: 'gemini-2.0-flash',
-    label: 'gemini-2.0-flash (경량 안정)',
-    desc: '추론 대기 없이 바로 응답하는 안정적인 모델입니다.',
+    id: 'gemini-3.6-flash',
+    label: 'gemini-3.6-flash (고성능)',
+    desc: '복잡한 지문·추론 문항 출제에 강한 모델입니다.',
   },
   {
     id: 'gemini-3.8-flash',
-    label: 'gemini-3.8-flash (고성능 · 지연/한도 주의)',
-    desc: '고난도 추론에 강하지만 무료 키에서는 지연·실패가 잦을 수 있습니다.',
+    label: 'gemini-3.8-flash (고성능 · 한도 주의)',
+    desc: '고난도 추론에 강하지만 무료 키에서는 지연·한도가 걸릴 수 있습니다.',
+  },
+  {
+    id: 'gemini-2.5-flash-lite',
+    label: 'gemini-2.5-flash-lite (구버전 호환)',
+    desc: '구형 API 키 호환용 경량 모델입니다.',
   },
 ];
 
@@ -116,19 +116,17 @@ export function saveApiKey(key: string): void {
   }
 }
 
-export const FIXED_GEMINI_MODEL = 'gemini-2.5-flash-lite';
+export const FIXED_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
-// 처음부터 실패율이 낮고 한도가 넉넉한 경량·안정 모델 우선 배치
+// 처음부터 실패율이 낮고 한도가 넉넉한 최신 경량·안정 모델 우선 배치
 const GEMINI_MODEL_PRIORITY = [
-  'gemini-2.5-flash-lite',
   'gemini-3.5-flash-lite',
-  'gemini-2.5-flash',
-  'gemini-2.0-flash-lite',
-  'gemini-2.0-flash',
   'gemini-3-flash',
   'gemini-3-flash-preview',
   'gemini-3.6-flash',
   'gemini-3.8-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-2.5-flash',
 ];
 
 let cachedWorkingModel: string | null = null;

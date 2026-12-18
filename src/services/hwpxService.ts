@@ -10,7 +10,7 @@ import {
 import { getExamPaperTemplateHwpxBytes } from '../assets/examPaperTemplateHwpx';
 import { getSkeletonHwpxBytes } from '../assets/skeletonHwpx';
 import { GenerationParams, ListeningItem, SubQuestionItem } from '../types/assessment';
-import { countTranscriptWords } from './wordUtils';
+import { countTranscriptWords, formatStimulusLinesForHwpx } from './wordUtils';
 
 const HP_NS = 'http://www.hancom.co.kr/hwpml/2011/paragraph';
 
@@ -571,8 +571,7 @@ export async function buildMasterSpecHwpx(
               paraPrId: st.paraCenter,
             });
           }
-          String(item.stimulusBody || '')
-            .split(/\r?\n/)
+          formatStimulusLinesForHwpx(String(item.stimulusBody || ''))
             .forEach((line) => {
               boxLines.push({
                 kind: 'text',
@@ -1550,8 +1549,7 @@ export async function buildOfficialExamHwpx(
 
   const appendStimulusBox = (titleText: string, bodyText: string) => {
     const trimmedTitle = titleText.trim();
-    const lines = String(bodyText || '')
-      .split(/\r?\n/)
+    const lines = formatStimulusLinesForHwpx(String(bodyText || ''))
       .filter((l) => l.trim().length > 0);
 
     const isBogiHeader = /^<\s*보\s*기\s*>$/.test(trimmedTitle);

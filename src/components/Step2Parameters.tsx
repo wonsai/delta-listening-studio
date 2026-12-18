@@ -528,8 +528,8 @@ export const Step2Parameters: React.FC<Step2Props> = ({
               현재 선택:{' '}
               <span className="font-bold text-[#09396A]">
                 {params.mode === 'ib'
-                  ? '워크숍 [A·B형] (확장·통합 서답/선택형)'
-                  : '워크숍 [C형] (단일 문항 · EBS·수능 통합 5지선다)'}
+                  ? '[A·B형] (확장·통합 서답/선택형)'
+                  : '[C형] (단일 문항 · EBS·수능 통합 5지선다)'}
               </span>{' '}
               ·{' '}
               <span className="font-bold text-slate-800">

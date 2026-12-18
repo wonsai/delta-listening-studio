@@ -124,3 +124,116 @@ export function detectSpeakers(transcript: string): string[] {
   const segs = parseScript(transcript, 0, 0);
   return Array.from(new Set(segs.map((s) => s.spk)));
 }
+
+export type StimulusSegment =
+  | { kind: 'text'; lines: string[] }
+  | { kind: 'table'; rows: string[][] };
+
+function isPipeRow(line: string): boolean {
+  const t = line.trim();
+  return t.startsWith('|') && t.endsWith('|') && t.length >= 3;
+}
+
+function isPipeSeparatorRow(line: string): boolean {
+  const t = line.trim();
+  if (!isPipeRow(t)) return false;
+  const cells = t.slice(1, -1).split('|').map((c) => c.trim());
+  return cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c));
+}
+
+function parsePipeCells(line: string): string[] {
+  return line
+    .trim()
+    .slice(1, -1)
+    .split('|')
+    .map((c) => c.trim());
+}
+
+/**
+ * 안내문/상자 본문(stimulusBody)에서 일반 텍스트와 파이프 표(| A | B |) 블록을 분리합니다.
+ */
+export function parseStimulusSegments(body: string): StimulusSegment[] {
+  const lines = String(body || '').split(/\r?\n/);
+  const segments: StimulusSegment[] = [];
+  let textBuf: string[] = [];
+  let tableBuf: string[][] = [];
+
+  const flushText = () => {
+    if (textBuf.length > 0) {
+      segments.push({ kind: 'text', lines: textBuf });
+      textBuf = [];
+    }
+  };
+
+  const flushTable = () => {
+    if (tableBuf.length > 0) {
+      const colCount = Math.max(...tableBuf.map((r) => r.length));
+      const normalized = tableBuf.map((r) => {
+        const copy = [...r];
+        while (copy.length < colCount) copy.push('');
+        return copy;
+      });
+      segments.push({ kind: 'table', rows: normalized });
+      tableBuf = [];
+    }
+  };
+
+  for (const line of lines) {
+    if (isPipeRow(line)) {
+      flushText();
+      if (!isPipeSeparatorRow(line)) {
+        tableBuf.push(parsePipeCells(line));
+      }
+    } else {
+      flushTable();
+      textBuf.push(line);
+    }
+  }
+  flushText();
+  flushTable();
+
+  return segments;
+}
+
+/**
+ * 2차원 셀 배열을 마크다운 파이프 표 문자열로 직렬화합니다.
+ */
+export function serializeTableToPipe(rows: string[][]): string {
+  if (rows.length === 0) return '';
+  const colCount = Math.max(1, ...rows.map((r) => r.length));
+  const normalizeRow = (r: string[]) =>
+    Array.from({ length: colCount }, (_, i) => (r[i] ?? '').replace(/\|/g, '/').trim());
+
+  const header = `| ${normalizeRow(rows[0]).join(' | ')} |`;
+  const sep = `| ${Array.from({ length: colCount }, () => '---').join(' | ')} |`;
+  const body = rows.slice(1).map((r) => `| ${normalizeRow(r).join(' | ')} |`);
+  return [header, sep, ...body].join('\n');
+}
+
+/**
+ * HWPX 상자 내부 출력용으로 파이프 표를 깔끔한 격자 텍스트 줄로 변환합니다.
+ */
+export function formatStimulusLinesForHwpx(body: string): string[] {
+  const segs = parseStimulusSegments(body);
+  const out: string[] = [];
+  for (const seg of segs) {
+    if (seg.kind === 'text') {
+      out.push(...seg.lines);
+    } else if (seg.rows.length > 0) {
+      const colCount = seg.rows[0].length;
+      const colWidths = Array.from({ length: colCount }, (_, c) =>
+        Math.max(4, ...seg.rows.map((r) => (r[c] || '').length))
+      );
+      seg.rows.forEach((row, rIdx) => {
+        const formatted = row
+          .map((cell, c) => (cell || '').padEnd(colWidths[c], ' '))
+          .join('  │  ');
+        out.push(formatted);
+        if (rIdx === 0) {
+          out.push(colWidths.map((w) => '─'.repeat(w)).join('──┼──'));
+        }
+      });
+    }
+  }
+  return out;
+}

@@ -203,7 +203,7 @@ export const Step1TypeGrade: React.FC<Step1Props> = ({
 
             <div className="mt-4">
               <div className="inline-block px-2 py-0.5 rounded text-[11px] font-bold bg-blue-100 text-[#09396A] mb-1.5">
-                현장지원단 워크숍 [A형·B형] · IB 연계
+                [A형·B형] 확장 · 통합형
               </div>
               <h2 className="text-lg font-extrabold text-slate-900">
                 [A형·B형] 듣기 확장 · 통합 서답형
@@ -249,7 +249,7 @@ export const Step1TypeGrade: React.FC<Step1Props> = ({
 
             <div className="mt-4">
               <div className="inline-block px-2 py-0.5 rounded text-[11px] font-bold bg-slate-200 text-slate-700 mb-1.5">
-                현장지원단 워크숍 [C형] · EBS·시도·수능 통합
+                [C형] 단일 문항형 · EBS·시도·수능 통합
               </div>
               <h2 className="text-lg font-extrabold text-slate-900">
                 [C형] 듣기 단일 문항형 (EBS · 수능 통합)

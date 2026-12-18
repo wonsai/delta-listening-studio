@@ -280,7 +280,7 @@ export const QuestionDistributionPanel: React.FC<QuestionDistributionPanelProps>
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-slate-800 text-white">
-                워크숍 [C형] · EBS·수능 통합
+                [C형] · EBS·수능 통합
               </span>
               <h3 className="text-sm font-extrabold text-slate-900">
                 [C형] 듣기 단일 문항형 배분 방식 ({params.itemCount}문항 연동 · 5지선다)

@@ -20,6 +20,7 @@ import {
   ChevronDown,
   ChevronUp,
   Wand2,
+  Table2,
 } from 'lucide-react';
 import {
   DifficultyLevel,
@@ -47,6 +48,8 @@ import {
   detectSpeakers,
   estimateDurationSec,
   formatDuration,
+  parseStimulusSegments,
+  serializeTableToPipe,
 } from '../services/wordUtils';
 
 interface Step3Props {
@@ -119,6 +122,7 @@ export const Step3Editor: React.FC<Step3Props> = ({
     return { pass, warn, err, flagged: warn + err };
   }, [items, reportsById]);
 
+  const [rawStimulusMode, setRawStimulusMode] = useState(false);
   const item = items[activeIndex] || items[0];
 
   if (!item) {
@@ -723,9 +727,50 @@ export const Step3Editor: React.FC<Step3Props> = ({
                       </div>
                     )}
                     {item.stimulusBody && (
-                      <pre className="text-xs whitespace-pre-wrap leading-relaxed font-sans text-slate-800">
-                        {item.stimulusBody}
-                      </pre>
+                      <div className="space-y-2">
+                        {parseStimulusSegments(item.stimulusBody).map((seg, sIdx) =>
+                          seg.kind === 'table' ? (
+                            <table
+                              key={sIdx}
+                              className="w-full border-collapse border border-slate-700 text-xs font-sans bg-white"
+                            >
+                              <thead>
+                                <tr className="bg-slate-100">
+                                  {seg.rows[0]?.map((cell, cIdx) => (
+                                    <th
+                                      key={cIdx}
+                                      className="border border-slate-700 px-2.5 py-1.5 text-center font-bold text-slate-900"
+                                    >
+                                      {cell}
+                                    </th>
+                                  ))}
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {seg.rows.slice(1).map((row, rIdx) => (
+                                  <tr key={rIdx}>
+                                    {row.map((cell, cIdx) => (
+                                      <td
+                                        key={cIdx}
+                                        className="border border-slate-700 px-2.5 py-1.5 text-slate-800"
+                                      >
+                                        {cell}
+                                      </td>
+                                    ))}
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          ) : (
+                            <pre
+                              key={sIdx}
+                              className="text-xs whitespace-pre-wrap leading-relaxed font-sans text-slate-800"
+                            >
+                              {seg.lines.join('\n')}
+                            </pre>
+                          )
+                        )}
+                      </div>
                     )}
                   </div>
                 )}
@@ -962,11 +1007,62 @@ export const Step3Editor: React.FC<Step3Props> = ({
                     </div>
 
                     {/* 포스터/안내문 상자 또는 서술형 하위 문항 양식 */}
-                    <div className="border-2 border-slate-700 rounded-lg p-4 bg-slate-50/50 space-y-2">
-                      <div className="flex items-center justify-between">
+                    <div className="border-2 border-slate-700 rounded-lg p-4 bg-slate-50/50 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-[11px] font-bold text-slate-500">
-                          안내문·포스터 빈칸 상자 또는 서답형 소문항 틀 (비워 두면 출력 시 생략됨)
+                          안내문·포스터 빈칸 상자, 표 또는 서답형 소문항 틀 (비워 두면 출력 시 생략됨)
                         </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const sample2 = serializeTableToPipe([
+                                ['항목', '내용'],
+                                ['장소', '(   1   )'],
+                                ['시간', '(   2   )'],
+                              ]);
+                              const nextBody = item.stimulusBody.trim()
+                                ? `${item.stimulusBody.trim()}\n${sample2}`
+                                : sample2;
+                              setRawStimulusMode(false);
+                              onUpdateItem(item.id, { stimulusBody: nextBody });
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white border border-slate-300 hover:bg-blue-50 hover:border-[#357DC7] text-[11px] font-bold text-slate-700 transition"
+                          >
+                            <Table2 className="w-3 h-3 text-[#357DC7]" />
+                            + 2열 표
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const sample3 = serializeTableToPipe([
+                                ['구분', '내용', '비고'],
+                                ['항목 1', '(   1   )', ''],
+                                ['항목 2', '(   2   )', ''],
+                              ]);
+                              const nextBody = item.stimulusBody.trim()
+                                ? `${item.stimulusBody.trim()}\n${sample3}`
+                                : sample3;
+                              setRawStimulusMode(false);
+                              onUpdateItem(item.id, { stimulusBody: nextBody });
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white border border-slate-300 hover:bg-blue-50 hover:border-[#357DC7] text-[11px] font-bold text-slate-700 transition"
+                          >
+                            <Table2 className="w-3 h-3 text-[#357DC7]" />
+                            + 3열 표
+                          </button>
+                          {parseStimulusSegments(item.stimulusBody).some(
+                            (s) => s.kind === 'table'
+                          ) && (
+                            <button
+                              type="button"
+                              onClick={() => setRawStimulusMode((v) => !v)}
+                              className="px-2 py-1 rounded-md bg-slate-200 hover:bg-slate-300 text-[11px] font-bold text-slate-700 transition"
+                            >
+                              {rawStimulusMode ? '표 편집기 보기' : '텍스트로 보기'}
+                            </button>
+                          )}
+                        </div>
                       </div>
                       <input
                         type="text"
@@ -979,17 +1075,141 @@ export const Step3Editor: React.FC<Step3Props> = ({
                         placeholder="상자 제목 (예: [2026 Career Mentoring Day Notice] - 필요 시 입력)"
                         className="w-full px-3 py-1.5 rounded border border-slate-300 bg-white text-xs font-bold text-center"
                       />
-                      <textarea
-                        rows={5}
-                        value={item.stimulusBody}
-                        onChange={(e) =>
-                          onUpdateItem(item.id, {
-                            stimulusBody: e.target.value,
-                          })
+                      {(() => {
+                        const segs = parseStimulusSegments(item.stimulusBody);
+                        const tableSegIdx = segs.findIndex((s) => s.kind === 'table');
+                        if (!rawStimulusMode && tableSegIdx >= 0) {
+                          const tableSeg = segs[tableSegIdx] as {
+                            kind: 'table';
+                            rows: string[][];
+                          };
+                          const updateTableRows = (nextRows: string[][]) => {
+                            const updated = segs.map((s, idx) =>
+                              idx === tableSegIdx
+                                ? serializeTableToPipe(nextRows)
+                                : s.kind === 'text'
+                                ? s.lines.join('\n')
+                                : serializeTableToPipe(s.rows)
+                            );
+                            onUpdateItem(item.id, {
+                              stimulusBody: updated.join('\n'),
+                            });
+                          };
+                          const colCount = tableSeg.rows[0]?.length || 2;
+                          return (
+                            <div className="space-y-2 bg-white border border-slate-300 rounded-lg p-3">
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                <span className="font-bold text-[#09396A]">
+                                  표 셀 직접 편집 (첫 줄은 머리글로 출력됩니다)
+                                </span>
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updateTableRows([
+                                        ...tableSeg.rows,
+                                        Array(colCount).fill(''),
+                                      ])
+                                    }
+                                    className="px-2 py-0.5 rounded bg-blue-50 hover:bg-blue-100 text-[#09396A] font-bold"
+                                  >
+                                    + 행
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={tableSeg.rows.length <= 2}
+                                    onClick={() =>
+                                      updateTableRows(tableSeg.rows.slice(0, -1))
+                                    }
+                                    className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-700 font-bold"
+                                  >
+                                    - 행
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updateTableRows(
+                                        tableSeg.rows.map((r) => [...r, ''])
+                                      )
+                                    }
+                                    className="px-2 py-0.5 rounded bg-blue-50 hover:bg-blue-100 text-[#09396A] font-bold"
+                                  >
+                                    + 열
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={colCount <= 2}
+                                    onClick={() =>
+                                      updateTableRows(
+                                        tableSeg.rows.map((r) => r.slice(0, -1))
+                                      )
+                                    }
+                                    className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-700 font-bold"
+                                  >
+                                    - 열
+                                  </button>
+                                </div>
+                              </div>
+                              <div className="overflow-x-auto">
+                                <table className="w-full border-collapse border border-slate-300 text-xs">
+                                  <tbody>
+                                    {tableSeg.rows.map((row, rIdx) => (
+                                      <tr
+                                        key={rIdx}
+                                        className={rIdx === 0 ? 'bg-slate-100' : 'bg-white'}
+                                      >
+                                        {row.map((cell, cIdx) => (
+                                          <td
+                                            key={cIdx}
+                                            className="border border-slate-300 p-1"
+                                          >
+                                            <input
+                                              type="text"
+                                              value={cell}
+                                              onChange={(e) => {
+                                                const nextRows = tableSeg.rows.map(
+                                                  (r, ri) =>
+                                                    ri === rIdx
+                                                      ? r.map((c, ci) =>
+                                                          ci === cIdx
+                                                            ? e.target.value
+                                                            : c
+                                                        )
+                                                      : r
+                                                );
+                                                updateTableRows(nextRows);
+                                              }}
+                                              placeholder={
+                                                rIdx === 0 ? `제목 ${cIdx + 1}` : '내용'
+                                              }
+                                              className={`w-full px-2 py-1 text-xs bg-transparent focus:outline-none focus:bg-blue-50/40 rounded ${
+                                                rIdx === 0 ? 'font-bold text-center' : ''
+                                              }`}
+                                            />
+                                          </td>
+                                        ))}
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            </div>
+                          );
                         }
-                        placeholder={`예시 1 (포스터 빈칸):\nDate: Next Friday\nPlace: Moved from the library to the (   1   )\n\n예시 2 (우리말 서술 틀):\n(1) 남자의 의도(요청 사항):\n(2) 요청하게 된 이유:`}
-                        className="w-full p-2.5 rounded border border-slate-300 bg-white text-xs leading-relaxed font-mono focus:border-[#357DC7] focus:outline-none resize-y"
-                      />
+                        return (
+                          <textarea
+                            rows={5}
+                            value={item.stimulusBody}
+                            onChange={(e) =>
+                              onUpdateItem(item.id, {
+                                stimulusBody: e.target.value,
+                              })
+                            }
+                            placeholder={`예시 1 (포스터 빈칸):\nDate: Next Friday\nPlace: Moved from the library to the (   1   )\n\n예시 2 (간단한 표): 상단 [+ 2열 표] 또는 [+ 3열 표] 버튼 클릭`}
+                            className="w-full p-2.5 rounded border border-slate-300 bg-white text-xs leading-relaxed font-mono focus:border-[#357DC7] focus:outline-none resize-y"
+                          />
+                        );
+                      })()}
                     </div>
 
                     {/* 선택지 편집 (선택형일 때 표시: IB 3지선다 A/B/C 또는 5지선다 ①~⑤) */}
