@@ -40,6 +40,7 @@ import {
   createInitialAudioStudioState,
 } from './components/Step5AudioStudio';
 import { ManualWebAssistModal } from './components/ManualWebAssistModal';
+import { FreeTtsPreloadBanner, useFreeTtsPreload } from './components/FreeTtsPreloadBanner';
 
 const SUPPORT_MODE_SESSION_KEY = 'delta_support_team_mode';
 
@@ -298,6 +299,8 @@ export const App: React.FC = () => {
     pausePara: 0.9,
     includeChime: false,
     includeKoreanIntro: false,
+    koreanVoice: 'F1',
+    koreanSpeed: 1.0,
     gapBetweenItemsSec: 10,
     geminiVoices: {
       W: 'Kore',
@@ -310,6 +313,10 @@ export const App: React.FC = () => {
       N: 'af_sarah',
     },
   }));
+
+  // 최초 접속 시 무료 Kokoro TTS 모델을 백그라운드로 미리 다운로드·설치
+  const { banner: freeTtsPreloadBanner, dismiss: dismissFreeTtsPreload } =
+    useFreeTtsPreload(!apiKey.trim());
 
   const [combinedBlob, setCombinedBlob] = useState<Blob | null>(null);
   const [combinedUrl, setCombinedUrl] = useState<string | null>(null);
@@ -1086,6 +1093,10 @@ export const App: React.FC = () => {
           }}
         />
         {renderSupportModeModal()}
+        <FreeTtsPreloadBanner
+          banner={freeTtsPreloadBanner}
+          onDismiss={dismissFreeTtsPreload}
+        />
       </>
     );
   }
@@ -1291,6 +1302,11 @@ export const App: React.FC = () => {
       />
 
       {renderSupportModeModal()}
+
+      <FreeTtsPreloadBanner
+        banner={freeTtsPreloadBanner}
+        onDismiss={dismissFreeTtsPreload}
+      />
 
       <footer className="border-t border-slate-200 bg-white py-4 px-4 sm:px-6 text-center text-xs text-slate-500">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">

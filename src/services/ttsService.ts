@@ -78,6 +78,13 @@ function isKokoroCacheableUrl(rawUrl: string): boolean {
   );
 }
 
+function isKokoroModelAssetUrl(rawUrl: string): boolean {
+  return (
+    rawUrl.includes('huggingface.co/onnx-community/Kokoro-82M') ||
+    rawUrl.includes('cdn.jsdelivr.net/npm/kokoro-js')
+  );
+}
+
 function installKokoroFetchCache(): void {
   if (kokoroFetchCacheInstalled) return;
   if (typeof window === 'undefined' || typeof window.fetch !== 'function') return;
@@ -181,6 +188,7 @@ function installKokoroFetchCache(): void {
         const writeTask = (async () => {
           const blob = await clone.blob();
           if (blob.size <= 0) return;
+          // 모델 파일은 IndexedDB에만 저장합니다(Cache API 중복 저장으로 저장공간이 2배로 늘어나는 것 방지).
           await idbPutModelAsset({
             url: rawUrl,
             blob,
@@ -188,23 +196,6 @@ function installKokoroFetchCache(): void {
             size: blob.size,
             savedAt: Date.now(),
           });
-          if (typeof caches !== 'undefined') {
-            try {
-              const cache = await caches.open(KOKORO_CACHE_NAME);
-              await cache.put(
-                rawUrl,
-                new Response(blob, {
-                  status: 200,
-                  headers: {
-                    'content-type': contentType,
-                    'content-length': String(blob.size),
-                  },
-                })
-              );
-            } catch {
-              // ignore Cache API quota / availability errors
-            }
-          }
         })()
           .catch(() => {
             // ignore cache write errors
@@ -267,12 +258,19 @@ async function saveKokoroConfig(cfg: KokoroEngineConfig): Promise<void> {
   await idbSetSetting(KOKORO_CFG_STORAGE_KEY, serialized);
 }
 
+const SUPPORTED_KOKORO_ONNX_RE = /\/onnx\/model_(?:q4f16|fp16|quantized)\.onnx(?:\?|$)/i;
+
+function isSupportedKokoroModelUrl(url: string): boolean {
+  return SUPPORTED_KOKORO_ONNX_RE.test(url);
+}
+
 export async function getKokoroCacheInfo(): Promise<KokoroCacheInfo> {
   const isFileProtocol = isFileProtocolEnv();
   const savedCfg = await loadSavedKokoroConfig();
   const metaList = await idbListModelAssetsMeta();
-  const kokoroMeta = metaList.filter((m) => isKokoroCacheableUrl(m.url));
-  const hasOnnxInIdb = kokoroMeta.some((m) => /\.onnx(\?|$)/i.test(m.url));
+  const kokoroMeta = metaList.filter((m) => isKokoroModelAssetUrl(m.url));
+  // 구형 fp32/model.onnx·q4/model_q4.onnx 캐시는 새 기본값(q4f16·fp16·q8)으로 인정하지 않습니다.
+  const hasOnnxInIdb = kokoroMeta.some((m) => isSupportedKokoroModelUrl(m.url));
 
   if (hasOnnxInIdb) {
     const totalBytes = kokoroMeta.reduce((acc, m) => acc + (m.size || 0), 0);
@@ -297,10 +295,10 @@ export async function getKokoroCacheInfo(): Promise<KokoroCacheInfo> {
         if (!cache) continue;
         const keys = await cache.keys().catch(() => [] as Request[]);
         for (const req of keys) {
-          if (!isKokoroCacheableUrl(req.url) || seenUrls.has(req.url)) continue;
+          if (!isKokoroModelAssetUrl(req.url) || seenUrls.has(req.url)) continue;
           seenUrls.add(req.url);
           fileCount++;
-          if (/\.onnx(\?|$)/i.test(req.url)) hasOnnxInCacheApi = true;
+          if (isSupportedKokoroModelUrl(req.url)) hasOnnxInCacheApi = true;
           const res = await cache.match(req).catch(() => undefined);
           const len = Number(res?.headers.get('content-length') || '0');
           if (len > 0) totalBytes += len;
@@ -350,24 +348,223 @@ export async function clearKokoroModelCache(): Promise<void> {
   await idbSetSetting(KOKORO_CFG_STORAGE_KEY, '');
 }
 
+export interface KokoroPreloadResult {
+  status: 'cached' | 'downloaded' | 'error';
+  message: string;
+  deviceLabel?: string;
+}
+
+export interface KoreanTtsPreloadResult {
+  status: 'cached' | 'downloaded' | 'error';
+  message: string;
+  deviceLabel?: string;
+}
+
+const SUPERTONIC_REQUIRED_FILES = [
+  '/onnx/text_encoder.onnx',
+  '/onnx/text_encoder.onnx_data',
+  '/onnx/latent_denoiser.onnx',
+  '/onnx/latent_denoiser.onnx_data',
+  '/onnx/voice_decoder.onnx',
+  '/onnx/voice_decoder.onnx_data',
+];
+
+export async function getKoreanTtsCacheInfo(): Promise<{
+  cached: boolean;
+  totalBytes: number;
+  fileCount: number;
+}> {
+  try {
+    const metaList = await idbListModelAssetsMeta();
+    const koMeta = metaList.filter((m) => m.url.includes('Supertonic-TTS-2-ONNX'));
+    const hasAllRequired = SUPERTONIC_REQUIRED_FILES.every((suffix) =>
+      koMeta.some((m) => m.url.includes(suffix))
+    );
+    return {
+      cached: hasAllRequired,
+      totalBytes: koMeta.reduce((acc, m) => acc + (m.size || 0), 0),
+      fileCount: koMeta.length,
+    };
+  } catch {
+    return { cached: false, totalBytes: 0, fileCount: 0 };
+  }
+}
+
+/**
+ * 최초 접속 시 무료 한국어 안내 TTS(Supertonic) 모델을 미리 내려받아 영구 저장합니다.
+ */
+export async function preloadKoreanTtsModel(
+  onProgress?: (msg: string) => void
+): Promise<KoreanTtsPreloadResult> {
+  if (isFileProtocolEnv()) {
+    return {
+      status: 'error',
+      message: 'file:// 환경에서는 한국어 음성 모델을 영구 저장할 수 없습니다.',
+    };
+  }
+
+  const before = await getKoreanTtsCacheInfo();
+  if (before.cached) {
+    const message = '무료 한국어 음성 모델이 이미 설치되어 있습니다.';
+    onProgress?.(message);
+    return { status: 'cached', message };
+  }
+
+  onProgress?.('무료 한국어 안내 음성 모델(Supertonic)을 미리 내려받아 설치하고 있습니다...');
+  try {
+    await loadKoreanFreeTtsEngine(onProgress);
+    const label = cachedSupertonicDeviceLabel || '';
+    const message = `무료 한국어 음성 모델 설치가 완료되었습니다${label ? ` (${label})` : ''}.`;
+    onProgress?.(message);
+    return { status: 'downloaded', message, deviceLabel: label };
+  } catch (e) {
+    return {
+      status: 'error',
+      message: e instanceof Error ? e.message : String(e),
+    };
+  }
+}
+
+/**
+ * 최초 접속 시 무료 Kokoro TTS 모델을 미리 내려받아 브라우저에 영구 저장합니다.
+ * 이미 캐시가 있으면 다운로드하지 않고 즉시 반환합니다.
+ */
+export async function preloadKokoroModel(
+  onProgress?: (msg: string) => void
+): Promise<KokoroPreloadResult> {
+  if (isFileProtocolEnv()) {
+    return {
+      status: 'error',
+      message: 'file:// 환경에서는 무료 음성 모델을 영구 저장할 수 없습니다.',
+    };
+  }
+
+  try {
+    const before = await getKokoroCacheInfo();
+    if (before.cached) {
+      const message = `무료 음성 모델이 이미 설치되어 있습니다${
+        before.configLabel ? ` (${before.configLabel})` : ''
+      }.`;
+      onProgress?.(message);
+      return {
+        status: 'cached',
+        message,
+        deviceLabel: before.configLabel,
+      };
+    }
+  } catch {
+    // 캐시 확인에 실패해도 사전 다운로드를 계속 진행합니다.
+  }
+
+  onProgress?.('무료 음성 모델을 미리 내려받아 설치하고 있습니다...');
+  try {
+    await loadKokoroEngine(onProgress);
+    const after = await getKokoroCacheInfo();
+    const label = cachedKokoroDeviceLabel || after.configLabel || '';
+    const message = `무료 음성 모델 설치가 완료되었습니다${
+      label ? ` (${label})` : ''
+    }. 이제 음원 생성이 빨라집니다.`;
+    onProgress?.(message);
+    return { status: 'downloaded', message, deviceLabel: label };
+  } catch (e) {
+    return {
+      status: 'error',
+      message: e instanceof Error ? e.message : String(e),
+    };
+  }
+}
+
 function yieldToBrowser(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-async function hasWebGpuAdapter(): Promise<boolean> {
+interface WebGpuAdapterLike {
+  features?: { has?: (name: string) => boolean };
+}
+
+async function detectWebGpuCapabilities(): Promise<{ available: boolean; fp16: boolean }> {
   try {
     const nav = navigator as Navigator & {
-      gpu?: { requestAdapter: () => Promise<unknown | null> };
+      gpu?: { requestAdapter: () => Promise<WebGpuAdapterLike | null> };
     };
-    if (!nav?.gpu?.requestAdapter) return false;
+    if (!nav?.gpu?.requestAdapter) return { available: false, fp16: false };
     const adapter = await nav.gpu.requestAdapter();
-    return Boolean(adapter);
+    if (!adapter) return { available: false, fp16: false };
+    let fp16 = false;
+    try {
+      fp16 = Boolean(adapter.features?.has?.('shader-f16'));
+    } catch {
+      fp16 = false;
+    }
+    return { available: true, fp16 };
   } catch {
-    return false;
+    return { available: false, fp16: false };
+  }
+}
+
+async function hasWebGpuAdapter(): Promise<boolean> {
+  const caps = await detectWebGpuCapabilities();
+  return caps.available;
+}
+
+let kokoroLoadPromise: Promise<KokoroInstance> | null = null;
+const kokoroProgressListeners = new Set<(msg: string) => void>();
+
+function emitKokoroProgress(msg: string): void {
+  for (const listener of Array.from(kokoroProgressListeners)) {
+    try {
+      listener(msg);
+    } catch {
+      // ignore progress listener errors
+    }
+  }
+}
+
+type TransformersEnvLike = {
+  useBrowserCache?: boolean;
+  useCustomCache?: boolean;
+};
+
+async function disableTransformersBrowserCache(
+  transformerModuleUrls: string[],
+  modEnv?: TransformersEnvLike | null
+): Promise<void> {
+  const envs: TransformersEnvLike[] = [];
+  if (modEnv && typeof modEnv === 'object') envs.push(modEnv);
+  for (const url of transformerModuleUrls) {
+    try {
+      const m = (await import(/* @vite-ignore */ url)) as { env?: TransformersEnvLike };
+      if (m?.env) envs.push(m.env);
+    } catch {
+      // ignore module env lookup errors
+    }
+  }
+  for (const env of envs) {
+    try {
+      env.useBrowserCache = false;
+      env.useCustomCache = false;
+    } catch {
+      // ignore read-only env errors
+    }
   }
 }
 
 async function loadKokoroEngine(onProgress?: (msg: string) => void): Promise<KokoroInstance> {
+  if (cachedKokoro) return cachedKokoro;
+  if (onProgress) kokoroProgressListeners.add(onProgress);
+  if (!kokoroLoadPromise) {
+    kokoroLoadPromise = loadKokoroEngineInternal(emitKokoroProgress).finally(() => {
+      kokoroLoadPromise = null;
+    });
+  }
+  try {
+    return await kokoroLoadPromise;
+  } finally {
+    if (onProgress) kokoroProgressListeners.delete(onProgress);
+  }
+}
+
+async function loadKokoroEngineInternal(onProgress?: (msg: string) => void): Promise<KokoroInstance> {
   if (cachedKokoro) return cachedKokoro;
   void requestPersistentStorage();
   installKokoroFetchCache();
@@ -405,10 +602,14 @@ async function loadKokoroEngine(onProgress?: (msg: string) => void): Promise<Kok
     'https://esm.sh/kokoro-js@1.2.1',
   ];
   let importErr = '';
+  let importedUrl = '';
   for (const url of cdnUrls) {
     try {
       mod = await import(/* @vite-ignore */ url);
-      if (mod?.KokoroTTS?.from_pretrained) break;
+      if (mod?.KokoroTTS?.from_pretrained) {
+        importedUrl = url;
+        break;
+      }
     } catch (e) {
       importErr = e instanceof Error ? e.message : String(e);
     }
@@ -420,21 +621,35 @@ async function loadKokoroEngine(onProgress?: (msg: string) => void): Promise<Kok
     );
   }
 
-  const webgpuOk = await hasWebGpuAdapter();
+  // transformers.js 내부 Cache API 저장을 끄고 앱의 IndexedDB 캐시만 사용합니다(중복 저장 방지).
+  await disableTransformersBrowserCache(
+    importedUrl.includes('esm.sh')
+      ? ['https://esm.sh/@huggingface/transformers@3.5.1']
+      : ['https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1/+esm']
+  );
+
+  const webgpu = await detectWebGpuCapabilities();
   const savedCfg = await loadSavedKokoroConfig();
-  const defaultConfigs: KokoroEngineConfig[] = webgpuOk
+  const webgpuFp16Ok = webgpu.available && webgpu.fp16;
+  // 대용량 fp32(약 310MB)·q4(약 291MB) 모델은 더 이상 기본값으로 사용하지 않습니다.
+  // 웹GPU(shader-f16 지원)는 q4f16→fp16→WASM q8, 그 외에는 WASM q8(약 88MB)만 사용합니다.
+  const defaultConfigs: KokoroEngineConfig[] = webgpuFp16Ok
     ? [
-        { device: 'webgpu', dtype: 'fp32', label: 'WebGPU 고속' },
-        { device: 'wasm', dtype: 'q4', label: 'WASM 경량(q4)' },
+        { device: 'webgpu', dtype: 'q4f16', label: 'WebGPU 고속(q4f16)' },
+        { device: 'webgpu', dtype: 'fp16', label: 'WebGPU 표준(fp16)' },
         { device: 'wasm', dtype: 'q8', label: 'WASM 표준(q8)' },
       ]
-    : [
-        { device: 'wasm', dtype: 'q4', label: 'WASM 경량(q4)' },
-        { device: 'wasm', dtype: 'q8', label: 'WASM 표준(q8)' },
-      ];
+    : [{ device: 'wasm', dtype: 'q8', label: 'WASM 표준(q8)' }];
+
+  const isSupportedSavedCfg =
+    !!savedCfg &&
+    ((savedCfg.device === 'wasm' && savedCfg.dtype === 'q8') ||
+      (savedCfg.device === 'webgpu' &&
+        webgpuFp16Ok &&
+        (savedCfg.dtype === 'q4f16' || savedCfg.dtype === 'fp16')));
 
   const configs: KokoroEngineConfig[] = [];
-  if (savedCfg && (savedCfg.device !== 'webgpu' || webgpuOk)) {
+  if (savedCfg && isSupportedSavedCfg) {
     configs.push(savedCfg);
   }
   for (const c of defaultConfigs) {
@@ -743,8 +958,38 @@ function encodeWavFallback(pcm: Float32Array, sampleRate = 48000): Blob {
 export const FIXED_GEMINI_TTS_MODEL = 'gemini-3.8-flash-tts';
 
 const SUPERTONIC_MODEL_ID = 'onnx-community/Supertonic-TTS-2-ONNX';
-const SUPERTONIC_KO_VOICE_URL =
-  'https://huggingface.co/onnx-community/Supertonic-TTS-2-ONNX/resolve/main/voices/F1.bin';
+const SUPERTONIC_VOICE_BASE_URL =
+  'https://huggingface.co/onnx-community/Supertonic-TTS-2-ONNX/resolve/main/voices';
+
+export const KOREAN_TTS_VOICES: { id: string; label: string; gender: 'F' | 'M' }[] = [
+  { id: 'F1', label: '한국어 여성 1 (F1 · 기본 안내)', gender: 'F' },
+  { id: 'F2', label: '한국어 여성 2 (F2)', gender: 'F' },
+  { id: 'F3', label: '한국어 여성 3 (F3)', gender: 'F' },
+  { id: 'F4', label: '한국어 여성 4 (F4)', gender: 'F' },
+  { id: 'F5', label: '한국어 여성 5 (F5)', gender: 'F' },
+  { id: 'M1', label: '한국어 남성 1 (M1)', gender: 'M' },
+  { id: 'M2', label: '한국어 남성 2 (M2)', gender: 'M' },
+  { id: 'M3', label: '한국어 남성 3 (M3)', gender: 'M' },
+  { id: 'M4', label: '한국어 남성 4 (M4)', gender: 'M' },
+  { id: 'M5', label: '한국어 남성 5 (M5)', gender: 'M' },
+];
+
+export function normalizeKoreanVoiceId(voiceId?: string): string {
+  const normalized = String(voiceId || '').trim().toUpperCase();
+  return KOREAN_TTS_VOICES.some((v) => v.id === normalized) ? normalized : 'F1';
+}
+
+export function getSupertonicKoreanVoiceUrl(voiceId?: string): string {
+  return `${SUPERTONIC_VOICE_BASE_URL}/${normalizeKoreanVoiceId(voiceId)}.bin`;
+}
+
+function getGeminiKoreanFallbackVoice(config: TtsConfig): string {
+  const voiceId = normalizeKoreanVoiceId(config.koreanVoice);
+  if (voiceId.startsWith('M')) {
+    return config.geminiVoices.M || 'Puck';
+  }
+  return config.geminiVoices.W || 'Kore';
+}
 
 type SupertonicPipelineFn = (
   text: string,
@@ -863,7 +1108,37 @@ async function getGeminiTtsModelCandidates(apiKey: string): Promise<string[]> {
   return discovered;
 }
 
+let koreanTtsLoadPromise: Promise<SupertonicPipelineFn> | null = null;
+const koreanTtsProgressListeners = new Set<(msg: string) => void>();
+
+function emitKoreanTtsProgress(msg: string): void {
+  for (const listener of Array.from(koreanTtsProgressListeners)) {
+    try {
+      listener(msg);
+    } catch {
+      // ignore progress listener errors
+    }
+  }
+}
+
 async function loadKoreanFreeTtsEngine(
+  onProgress?: (msg: string) => void
+): Promise<SupertonicPipelineFn> {
+  if (cachedSupertonic) return cachedSupertonic;
+  if (onProgress) koreanTtsProgressListeners.add(onProgress);
+  if (!koreanTtsLoadPromise) {
+    koreanTtsLoadPromise = loadKoreanFreeTtsEngineInternal(emitKoreanTtsProgress).finally(() => {
+      koreanTtsLoadPromise = null;
+    });
+  }
+  try {
+    return await koreanTtsLoadPromise;
+  } finally {
+    if (onProgress) koreanTtsProgressListeners.delete(onProgress);
+  }
+}
+
+async function loadKoreanFreeTtsEngineInternal(
   onProgress?: (msg: string) => void
 ): Promise<SupertonicPipelineFn> {
   if (cachedSupertonic) return cachedSupertonic;
@@ -879,6 +1154,7 @@ async function loadKoreanFreeTtsEngine(
       model: string,
       opts?: Record<string, unknown>
     ) => Promise<SupertonicPipelineFn>;
+    env?: TransformersEnvLike;
   } | null = null;
 
   const cdnUrls = [
@@ -901,6 +1177,9 @@ async function loadKoreanFreeTtsEngine(
       `무료 한국어 TTS 모듈을 불러오지 못했습니다 (${importErr || 'CDN 차단/네트워크 오류'}).`
     );
   }
+
+  // transformers.js 내부 Cache API 저장을 끄고 앱의 IndexedDB 캐시만 사용합니다(중복 저장 방지).
+  await disableTransformersBrowserCache([], mod.env);
 
   const webgpuOk = await hasWebGpuAdapter();
   const deviceList: Array<{ device: 'webgpu' | 'wasm'; label: string }> = webgpuOk
@@ -1009,7 +1288,8 @@ function splitKoreanSentences(text: string, maxLen = 110): string[] {
 export async function synthesizeFreeKoreanPcm(
   text: string,
   speed = 1.0,
-  onProgress?: (msg: string) => void
+  onProgress?: (msg: string) => void,
+  options?: { voice?: string }
 ): Promise<{ pcm: Float32Array; sampleRate: number }> {
   const tts = await loadKoreanFreeTtsEngine(onProgress);
   const chunks = splitKoreanSentences(text);
@@ -1017,19 +1297,21 @@ export async function synthesizeFreeKoreanPcm(
     throw new Error('합성할 한국어 텍스트가 비어 있습니다.');
   }
 
-  const clampedSpeed = Math.max(0.85, Math.min(1.2, speed));
+  const clampedSpeed = Math.max(0.8, Math.min(1.2, Number.isFinite(speed) ? speed : 1.0));
+  const voiceId = normalizeKoreanVoiceId(options?.voice);
+  const voiceUrl = getSupertonicKoreanVoiceUrl(voiceId);
   const pcmParts: Float32Array[] = [];
   let sampleRate = 24000;
 
   for (let i = 0; i < chunks.length; i++) {
     onProgress?.(
-      `무료 한국어 음성 합성 중 (${i + 1}/${chunks.length}${
-        cachedSupertonicDeviceLabel ? ` · ${cachedSupertonicDeviceLabel}` : ''
-      })...`
+      `무료 한국어 음성 합성 중 (${i + 1}/${chunks.length} · ${voiceId} · ${clampedSpeed.toFixed(
+        2
+      )}x${cachedSupertonicDeviceLabel ? ` · ${cachedSupertonicDeviceLabel}` : ''})...`
     );
     await yieldToBrowser();
     const out = await tts(`<ko>${chunks[i]}</ko>`, {
-      speaker_embeddings: SUPERTONIC_KO_VOICE_URL,
+      speaker_embeddings: voiceUrl,
       num_inference_steps: 5,
       speed: clampedSpeed,
     });
@@ -1283,7 +1565,9 @@ export async function synthesizeItemMp3(
     const introText = `${item.itemNo}번. ${trimmedPrompt}`;
     try {
       onProgress?.(`${item.itemNo}번 문항 발문 무료 한국어 TTS 생성 중...`);
-      const ko = await synthesizeFreeKoreanPcm(introText, config.speed, onProgress);
+      const ko = await synthesizeFreeKoreanPcm(introText, config.koreanSpeed, onProgress, {
+        voice: config.koreanVoice,
+      });
       introPcm =
         ko.sampleRate === sr
           ? ko.pcm
@@ -1301,7 +1585,7 @@ export async function synthesizeItemMp3(
               style: 'calm, clear Korean listening exam announcer tone',
             },
           ],
-          [{ alias: 'Narrator', voiceName: config.geminiVoices.N || 'Kore' }],
+          [{ alias: 'Narrator', voiceName: getGeminiKoreanFallbackVoice(config) }],
           onProgress
         );
       } else {
@@ -1773,7 +2057,9 @@ export async function synthesizeKoreanIntroMp3(
 
   try {
     onProgress?.(`${itemNo}번 문항 발문 무료 한국어 TTS 생성 중...`);
-    const ko = await synthesizeFreeKoreanPcm(fullText, config.speed, onProgress);
+    const ko = await synthesizeFreeKoreanPcm(fullText, config.koreanSpeed, onProgress, {
+      voice: config.koreanVoice,
+    });
     pcm = ko.pcm;
     sampleRate = ko.sampleRate;
   } catch (koErr) {
@@ -1793,7 +2079,7 @@ export async function synthesizeKoreanIntroMp3(
           style: 'calm, clear Korean listening exam announcer tone',
         },
       ],
-      [{ alias: 'Narrator', voiceName: config.geminiVoices.N || 'Kore' }],
+      [{ alias: 'Narrator', voiceName: getGeminiKoreanFallbackVoice(config) }],
       onProgress
     );
     sampleRate = 24000;
@@ -1826,7 +2112,9 @@ export async function synthesizeAnnouncementMp3(
 
   if (hasKorean) {
     try {
-      const ko = await synthesizeFreeKoreanPcm(trimmed, config.speed, onProgress);
+      const ko = await synthesizeFreeKoreanPcm(trimmed, config.koreanSpeed, onProgress, {
+        voice: config.koreanVoice,
+      });
       speechPcm = ko.pcm;
       speechSr = ko.sampleRate;
     } catch (koErr) {
@@ -1842,7 +2130,7 @@ export async function synthesizeAnnouncementMp3(
             style: 'calm, clear Korean listening exam announcer tone',
           },
         ],
-        [{ alias: 'Narrator', voiceName: config.geminiVoices.N || 'Kore' }],
+        [{ alias: 'Narrator', voiceName: getGeminiKoreanFallbackVoice(config) }],
         onProgress
       );
       speechSr = 24000;

@@ -47,9 +47,9 @@ type TutorialStep = 1 | 2 | 3 | 4 | 5;
 
 const TUTORIAL_STEPS: Array<{ step: TutorialStep; shortLabel: string; title: string }> = [
   { step: 1, shortLabel: '개념 이해', title: 'API 키가 무엇인가요?' },
-  { step: 2, shortLabel: '구글 접속', title: 'Google AI Studio 접속 및 로그인' },
-  { step: 3, shortLabel: '키 발급', title: 'API 키 새로 만들기' },
-  { step: 4, shortLabel: '키 복사', title: '생성된 API 키 복사하기' },
+  { step: 2, shortLabel: '로그인·접속', title: 'Google 로그인 및 AI Studio 접속' },
+  { step: 3, shortLabel: '키 확인·발급', title: '이미 있는 키 확인 또는 새 키 발급' },
+  { step: 4, shortLabel: '키 복사', title: 'API 키 복사하기' },
   { step: 5, shortLabel: '입력·연결', title: '복사한 키 붙여넣기 및 연결 확인' },
 ];
 
@@ -221,7 +221,7 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <a
-          href="https://aistudio.google.com/app/apikey"
+          href="https://aistudio.google.com/apikey"
           target="_blank"
           rel="noreferrer"
           className="inline-flex items-center gap-1 text-xs text-[#357DC7] font-semibold hover:underline"
@@ -267,7 +267,7 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
               <ul className="list-disc pl-4 pt-1 space-y-0.5 text-[11px] text-rose-700">
                 <li>키 전체가 빠짐없이 복사되었는지 확인해 주세요.</li>
                 <li>학교·기관 계정으로 발급이 막혀 있다면 개인 Gmail 계정으로 발급해 보세요.</li>
-                <li>방금 만든 키는 적용까지 10~20초 정도 걸릴 수 있으니 잠시 후 다시 눌러 보세요.</li>
+                <li>새로 만든 인증(Auth) 키는 활성화까지 최대 1분 정도 걸릴 수 있습니다. 401 오류가 나오면 약 1분 뒤 다시 눌러 보세요.</li>
               </ul>
             )}
           </div>
@@ -497,9 +497,9 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
                         </div>
                       </div>
                       <div className="bg-white/90 rounded-xl p-2.5 border border-slate-200/80 text-xs">
-                        <div className="font-extrabold text-[#09396A]">③ 원어민 음성 합성</div>
+                        <div className="font-extrabold text-[#09396A]">③ Gemini TTS (선택)</div>
                         <div className="text-[11px] text-slate-500 mt-0.5">
-                          화자별 자연스러운 영어 듣기 MP3 제작
+                          Gemini 음성 합성 · API 키 없이도 무료 TTS 사용 가능
                         </div>
                       </div>
                     </div>
@@ -533,7 +533,7 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
                         소요 시간 약 1~2분
                       </div>
                       <p className="text-[11px] text-amber-900/80 mt-1 leading-relaxed">
-                        구글 로그인 후 버튼 두 번만 클릭하면 키가 바로 만들어집니다.
+                        구글 로그인 후 키를 만들고, 활성화(최대 1분)를 기다리면 바로 사용할 수 있습니다.
                       </p>
                     </div>
                   </div>
@@ -560,12 +560,12 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
                         Google AI Studio 사이트를 열고 로그인해 주세요
                       </h3>
                       <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
-                        오른쪽 버튼을 눌러 새 탭에서 로그인한 뒤, 처음 뜨는 약관 동의 창에서 아래 그림처럼 눌러 주세요.
+                        아래 버튼으로 새 탭을 연 뒤 ① Google 계정 선택 → ② 첫 방문 시 약관 동의 순서로 진행하세요.
                       </p>
                     </div>
 
                     <a
-                      href="https://aistudio.google.com/app/apikey"
+                      href="https://aistudio.google.com/apikey"
                       target="_blank"
                       rel="noreferrer"
                       className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#09396A] hover:bg-[#0c4b8a] text-white text-xs sm:text-sm font-extrabold shadow-sm transition shrink-0"
@@ -577,6 +577,16 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
 
                   {/* 실제 Google AI Studio 첫 접속·약관 동의 스크린샷 예시 */}
                   <Step2GoogleStudioMockup />
+
+                  <div className="p-3.5 rounded-xl bg-[#EAF2FB]/70 border border-[#357DC7]/25 text-xs text-[#09396A] flex items-start gap-2.5">
+                    <Sparkles className="w-4 h-4 text-[#357DC7] shrink-0 mt-0.5" />
+                    <div className="space-y-0.5">
+                      <div className="font-extrabold">신규 계정은 API 키가 이미 있을 수 있어요</div>
+                      <p className="text-[11px] leading-relaxed text-slate-600">
+                        약관 동의 후 기본 Google Cloud 프로젝트와 API 키가 자동으로 만들어져 목록에 표시될 수 있습니다. 목록에 키가 보이면 새로 만들지 말고 4단계로 넘어가 복사하세요.
+                      </p>
+                    </div>
+                  </div>
 
                   <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5">
                     <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
@@ -599,15 +609,21 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
                       3단계 · API 키 발급하기
                     </span>
                     <h3 className="text-sm sm:text-base font-extrabold text-[#09396A] mt-1.5">
-                      아래 화면 순서대로 새 API 키를 만들어 주세요
+                      키가 이미 있으면 바로 복사! 없을 때만 아래 순서로 새 키를 만드세요
                     </h3>
                   </div>
 
-                  {/* 실제 Google AI Studio 라이트 테마 스크린샷 (키 만들기) */}
+                  {/* 실제 Google AI Studio 다크 테마 목업 (키 만들기) */}
                   <Step3CreateKeyMockup />
 
                   {/* 단계별 요약 체크리스트 */}
-                  <ol className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs text-slate-700">
+                  <ol className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-700">
+                    <li className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+                      <div className="font-extrabold text-[#09396A] mb-0.5">⓪ 먼저 목록 확인</div>
+                      <div className="text-[11px] text-slate-600">
+                        자동 생성된 키가 이미 보이면 새로 만들지 말고 <strong>4단계에서 복사</strong>만 하세요.
+                      </div>
+                    </li>
                     <li className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
                       <div className="font-extrabold text-[#09396A] mb-0.5">① API 키 만들기</div>
                       <div className="text-[11px] text-slate-600">
@@ -615,18 +631,28 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
                       </div>
                     </li>
                     <li className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
-                      <div className="font-extrabold text-[#09396A] mb-0.5">② 이름·프로젝트 지정</div>
+                      <div className="font-extrabold text-[#09396A] mb-0.5">② 이름·프로젝트 확인</div>
                       <div className="text-[11px] text-slate-600">
-                        이름(예: <strong>업무용 API</strong>) 입력 및 프로젝트 선택
+                        키 이름은 기본 <strong>Gemini API Key</strong> 그대로 OK ·{' '}
+                        <strong>[가져온 프로젝트 선택]</strong>에서 사용할 프로젝트 선택
                       </div>
                     </li>
                     <li className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
                       <div className="font-extrabold text-[#09396A] mb-0.5">③ 키 만들기</div>
                       <div className="text-[11px] text-slate-600">
-                        하단 <strong>[키 만들기]</strong> 버튼 클릭
+                        모달 하단 <strong>[키 만들기]</strong> 버튼 클릭
                       </div>
                     </li>
                   </ol>
+
+                  <div className="space-y-2">
+                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-relaxed">
+                      <strong>기존 Google Cloud를 쓰던 계정</strong>은 기본 프로젝트가 자동 생성되지 않습니다. <strong>[가져온 프로젝트 선택]</strong> 목록이 비어 있다면 좌측 <strong>[프로젝트]</strong> 화면에서 <strong>[프로젝트 가져오기]</strong>를 먼저 한 뒤 다시 시도하세요.
+                    </div>
+                    <div className="p-3 rounded-xl bg-slate-100 border border-slate-200 text-[11px] text-slate-600 leading-relaxed">
+                      2026년 5월 28일부터 AI Studio에서 새로 만드는 키는 자동으로 <strong>인증(Auth) 키</strong>로 생성되며 <strong>AQ.</strong>로 시작합니다. 기본적으로 Gemini API에만 사용할 수 있습니다.
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -638,27 +664,31 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
                       4단계 · 생성된 API 키 복사하기
                     </span>
                     <h3 className="text-sm sm:text-base font-extrabold text-[#09396A] mt-1.5">
-                      방금 만든 키의 [키 복사] 버튼을 눌러 복사하세요
+                      목록에서 방금 만든 키의 복사 아이콘을 눌러 복사하세요
                     </h3>
                   </div>
 
-                  {/* 실제 Google AI Studio 라이트 테마 스크린샷 (키 복사) */}
+                  {/* 실제 Google AI Studio 다크 테마 목업 (키 복사) */}
                   <Step4CopyKeyMockup />
 
                   <ol className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-700">
                     <li className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
-                      <div className="font-extrabold text-[#09396A] mb-0.5">① API 키 세부정보 열기</div>
+                      <div className="font-extrabold text-[#09396A] mb-0.5">① 목록에서 복사 아이콘 클릭</div>
                       <div className="text-[11px] text-slate-600">
-                        목록에서 방금 만든 키(<strong>업무용 API</strong>) 클릭
+                        방금 만든 키 행 오른쪽의 <strong>복사 아이콘(두 장 겹친 모양)</strong>을 클릭하세요.
                       </div>
                     </li>
                     <li className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
-                      <div className="font-extrabold text-[#09396A] mb-0.5">② [키 복사] 클릭</div>
+                      <div className="font-extrabold text-[#09396A] mb-0.5">② 또는 [API 키 세부정보]에서 복사</div>
                       <div className="text-[11px] text-slate-600">
-                        프로젝트 번호가 아닌 <strong>[키 복사]</strong> 버튼 클릭
+                        키 이름을 클릭해 <strong>'API 키 세부정보'</strong> 창이 열리면 우측 하단 <strong>[키 복사]</strong> 버튼을 눌러도 됩니다.
                       </div>
                     </li>
                   </ol>
+
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-relaxed">
+                    <strong>복사 대상 주의:</strong> '이름', '프로젝트 이름', '프로젝트 번호'가 아니라 <strong>AQ. 또는 AIza로 시작하는 API 키</strong>를 복사하세요. 붙여넣을 때 앞뒤 공백이 들어가지 않도록 확인하세요.
+                  </div>
 
                   <div className="p-3 rounded-xl bg-slate-100 text-[11px] text-slate-600 flex items-center gap-2">
                     <ShieldCheck className="w-4 h-4 text-[#09396A] shrink-0" />
@@ -683,6 +713,13 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
                       <strong>[클립보드 붙여넣기]</strong> 또는 <strong>Ctrl+V</strong>로 입력한 뒤,{' '}
                       <strong>[연결 테스트]</strong>를 눌러 정상 작동하는지 확인해 보세요.
                     </p>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-relaxed flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <span>
+                      새로 만든 인증(Auth) 키는 활성화까지 <strong>최대 1분</strong> 정도 걸릴 수 있습니다. [연결 테스트]에서 401 오류가 나오면 약 1분 뒤 다시 시도해 주세요.
+                    </span>
                   </div>
 
                   {renderKeyInputAndTestBlock(true)}

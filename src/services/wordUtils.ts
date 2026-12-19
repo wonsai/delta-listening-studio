@@ -7,24 +7,12 @@ export interface ScriptSegment {
   pause: number; // 발화 뒤 쉼(초)
 }
 
-const SPK_MAP: Record<string, string> = {
-  m: 'M',
-  man: 'M',
-  b: 'M',
-  boy: 'M',
-  '남': 'M',
-  '남자': 'M',
-  w: 'W',
-  woman: 'W',
-  g: 'W',
-  girl: 'W',
-  '여': 'W',
-  '여자': 'W',
-  n: 'N',
-  narrator: 'N',
-  '해설': 'N',
-  '안내': 'N',
-};
+const MALE_SPEAKER_RE =
+  /^(?:m\d*|man\d*|boy\d*|b\d*|남\d*|남자\d*|남학생\d*|소년\d*)$/i;
+const FEMALE_SPEAKER_RE =
+  /^(?:w\d*|woman\d*|girl\d*|g\d*|여\d*|여자\d*|여학생\d*|소녀\d*)$/i;
+const NARRATOR_SPEAKER_RE =
+  /^(?:n\d*|narrator\d*|announcer\d*|안내(?:방송)?\d*|해설\d*|진행자\d*)$/i;
 
 const NAME_RE = /^\s*([A-Za-z가-힣][A-Za-z0-9가-힣 .]{0,20}?)\s*[:：]\s*(.*)$/;
 
@@ -85,10 +73,10 @@ const EXPLICIT_SPEAKER_ONLY_RE = new RegExp(`^${EXPLICIT_SPEAKER_TAG_SOURCE}$`);
 
 function canonicalizeSpeakerLabel(rawTag: string): string {
   const trimmed = rawTag.trim().replace(/\s+/g, ' ');
-  const lower = trimmed.toLowerCase();
-  if (lower === 'w' || lower === 'woman') return 'W';
-  if (lower === 'm' || lower === 'man') return 'M';
-  if (lower === 'n' || lower === 'narrator') return 'N';
+  const compact = trimmed.replace(/\s+/g, '');
+  if (MALE_SPEAKER_RE.test(compact)) return 'M';
+  if (FEMALE_SPEAKER_RE.test(compact)) return 'W';
+  if (NARRATOR_SPEAKER_RE.test(compact)) return 'N';
   return trimmed;
 }
 
@@ -203,6 +191,17 @@ export function splitLineIntoSpeakerTurns(rawLine: string): string[] {
  * AI가 생성하거나 붙여넣은 대본/우리말 해석에서 한 줄에 섞여 나온 화자(W:, M:, N:, 여:, 남: 등)를
  * 성우별로 깔끔하게 한 줄씩 줄바꿈(\n)하여 정규화합니다.
  */
+function leadingSpeakerTagOf(line: string): string | null {
+  const leadRe = new RegExp(
+    `^\\s*(?:[-•*]\\s*)?(${EXPLICIT_SPEAKER_TAG_SOURCE}|[A-Z][a-z]{1,14})\\s*[:：]`
+  );
+  const m = line.match(leadRe);
+  if (!m) return null;
+  const rawTag = m[1].trim();
+  if (NON_SPEAKER_LABELS.has(rawTag.toLowerCase())) return null;
+  return rawTag;
+}
+
 export function formatTranscriptBySpeaker(rawText: string): string {
   if (!rawText) return '';
 
@@ -212,10 +211,24 @@ export function formatTranscriptBySpeaker(rawText: string): string {
     .replace(/\r\n?/g, '\n');
 
   const outLines: string[] = [];
+  let lastTag = '';
   for (const rawLine of unescaped.split('\n')) {
     const turns = splitLineIntoSpeakerTurns(rawLine);
     for (const turn of turns) {
-      outLines.push(turn);
+      const trimmed = turn.trim();
+      if (!trimmed) {
+        outLines.push('');
+        continue;
+      }
+      const tag = leadingSpeakerTagOf(trimmed);
+      if (tag) {
+        lastTag = tag;
+        outLines.push(trimmed);
+      } else if (lastTag) {
+        outLines.push(`${lastTag}: ${trimmed}`);
+      } else {
+        outLines.push(trimmed);
+      }
     }
   }
 
@@ -245,16 +258,25 @@ export function parseScript(
       splitLineIntoSpeakerTurns(line).forEach((pt) => lines.push(pt));
     });
 
+  let lastSpk = 'D';
+
   lines.forEach((line) => {
-    if (!line.trim()) {
+    const trimmed = line.trim();
+    if (!trimmed) {
       if (segs.length) segs[segs.length - 1].pause += pausePara;
       return;
     }
-    const m = line.match(NAME_RE);
+    const m = trimmed.match(NAME_RE);
     const raw = m ? m[1].trim() : '';
-    const spk = m ? SPK_MAP[raw.toLowerCase()] || raw : 'D';
-    const t = (m ? m[2] : line).trim();
-    if (t) segs.push({ spk, text: t, pause: pauseLine });
+    const isNonSpeakerLabel = !!raw && NON_SPEAKER_LABELS.has(raw.toLowerCase());
+    if (m && !isNonSpeakerLabel) {
+      lastSpk = canonicalizeSpeakerLabel(raw);
+      const t = m[2].trim();
+      if (t) segs.push({ spk: lastSpk, text: t, pause: pauseLine });
+      return;
+    }
+    // 화자 표기가 없는 줄은 직전 화자의 발화가 이어지는 것으로 처리합니다.
+    segs.push({ spk: lastSpk, text: trimmed, pause: pauseLine });
   });
 
   return segs;
@@ -276,7 +298,11 @@ export function assignVoices(
     else if (g.spk === 'N') out[g.spk] = voices.N;
     else if (g.spk === 'D') out[g.spk] = voices.D || voices.W;
     else {
-      out[g.spk] = [voices.W, voices.M][n++ % 2] || voices.W;
+      const canon = canonicalizeSpeakerLabel(g.spk);
+      if (canon === 'M') out[g.spk] = voices.M;
+      else if (canon === 'W') out[g.spk] = voices.W;
+      else if (canon === 'N') out[g.spk] = voices.N;
+      else out[g.spk] = [voices.W, voices.M][n++ % 2] || voices.W;
     }
   });
   return out;

@@ -49,6 +49,7 @@ import {
   DecodedAudioMetrics,
   GEMINI_VOICES,
   KOKORO_VOICES,
+  KOREAN_TTS_VOICES,
   KokoroCacheInfo,
   TimelineAudioClipEntry,
   buildTimelineExamMp3,
@@ -3155,10 +3156,62 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
               </div>
             </div>
 
+            {/* 한국어 안내(문항 발문·시작/종료/중간 안내 방송) 전용 성우·속도 설정 */}
+            <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/50 p-3.5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-extrabold text-[#09396A]">
+                  한국어 안내 음성 설정 (문항 발문·안내 방송)
+                </div>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-indigo-200 text-indigo-800">
+                  무료 한국어 TTS(Supertonic) · Gemini 한도 미사용
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                    한국어 안내 성우 (여성 F1~F5 / 남성 M1~M5)
+                  </label>
+                  <select
+                    value={ttsConfig.koreanVoice}
+                    onChange={(e) => onChangeTtsConfig({ koreanVoice: e.target.value })}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
+                  >
+                    {KOREAN_TTS_VOICES.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <div className="flex items-center justify-between text-[11px] font-bold text-slate-600 mb-1">
+                    <span>한국어 안내 발화 속도</span>
+                    <span className="text-[#09396A] font-extrabold">
+                      {ttsConfig.koreanSpeed.toFixed(2)}x
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.8}
+                    max={1.2}
+                    step={0.05}
+                    value={ttsConfig.koreanSpeed}
+                    onChange={(e) =>
+                      onChangeTtsConfig({ koreanSpeed: parseFloat(e.target.value) })
+                    }
+                    className="w-full accent-indigo-600"
+                  />
+                </div>
+              </div>
+              <p className="text-[10px] text-slate-500 leading-relaxed">
+                한국어 안내 음성은 위 영어 원어민 성우·속도 설정과 별도로 적용됩니다. 변경한 설정은 새로 생성하거나 교체하는 발문·안내 방송부터 반영됩니다.
+              </p>
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-200/80">
               <div>
                 <div className="flex items-center justify-between text-[11px] font-bold text-slate-600 mb-1">
-                  <span>원어민 발화 속도</span>
+                  <span>영어 원어민 발화 속도</span>
                   <span className="text-[#09396A] font-extrabold">
                     {ttsConfig.speed.toFixed(2)}x
                   </span>
@@ -3831,6 +3884,50 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                   한국어 안내 멘트는 <strong>무료 한국어 TTS(Supertonic)</strong>로 생성되어 Gemini API 일일 한도를 소모하지 않습니다.
                 </div>
 
+                <div className="rounded-xl bg-indigo-50/70 border border-indigo-100 p-3 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-extrabold text-indigo-950">한국어 안내 음성 (성우·속도)</span>
+                    <span className="text-[10px] text-slate-500">한국어 멘트가 포함된 경우 적용</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <label className="block text-[11px] font-bold text-slate-600">
+                      성우 (남/여)
+                      <select
+                        value={ttsConfig.koreanVoice}
+                        disabled={broadcastModalState.busy}
+                        onChange={(e) => onChangeTtsConfig({ koreanVoice: e.target.value })}
+                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 disabled:opacity-60"
+                      >
+                        {KOREAN_TTS_VOICES.map((v) => (
+                          <option key={v.id} value={v.id}>
+                            {v.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <div>
+                      <div className="flex items-center justify-between text-[11px] font-bold text-slate-600">
+                        <span>속도</span>
+                        <span className="text-indigo-800 font-extrabold">
+                          {ttsConfig.koreanSpeed.toFixed(2)}x
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.8}
+                        max={1.2}
+                        step={0.05}
+                        value={ttsConfig.koreanSpeed}
+                        disabled={broadcastModalState.busy}
+                        onChange={(e) =>
+                          onChangeTtsConfig({ koreanSpeed: parseFloat(e.target.value) })
+                        }
+                        className="mt-2 w-full accent-indigo-600 disabled:opacity-60"
+                      />
+                    </div>
+                  </div>
+                </div>
+
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
                   <button
                     type="button"
@@ -4101,6 +4198,50 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
 
                 <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs text-emerald-800 font-medium">
                   한국어 발문 음성은 <strong>무료 한국어 TTS(Supertonic)</strong>로 생성되어 Gemini API 일일 한도를 소모하지 않습니다.
+                </div>
+
+                <div className="rounded-xl bg-violet-50/70 border border-violet-100 p-3 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-extrabold text-violet-950">한국어 안내 음성 (성우·속도)</span>
+                    <span className="text-[10px] text-slate-500">아래 설정으로 발문 안내를 생성합니다</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <label className="block text-[11px] font-bold text-slate-600">
+                      성우 (남/여)
+                      <select
+                        value={ttsConfig.koreanVoice}
+                        disabled={isBusyTarget}
+                        onChange={(e) => onChangeTtsConfig({ koreanVoice: e.target.value })}
+                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 disabled:opacity-60"
+                      >
+                        {KOREAN_TTS_VOICES.map((v) => (
+                          <option key={v.id} value={v.id}>
+                            {v.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <div>
+                      <div className="flex items-center justify-between text-[11px] font-bold text-slate-600">
+                        <span>속도</span>
+                        <span className="text-violet-800 font-extrabold">
+                          {ttsConfig.koreanSpeed.toFixed(2)}x
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.8}
+                        max={1.2}
+                        step={0.05}
+                        value={ttsConfig.koreanSpeed}
+                        disabled={isBusyTarget}
+                        onChange={(e) =>
+                          onChangeTtsConfig({ koreanSpeed: parseFloat(e.target.value) })
+                        }
+                        className="mt-2 w-full accent-violet-600 disabled:opacity-60"
+                      />
+                    </div>
+                  </div>
                 </div>
 
                 <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">

@@ -697,9 +697,9 @@ export function validateListeningItem(
         id: 'missing-speaker-tag',
         severity: 'warning',
         category: 'structure',
-        title: '화자 기호(W:, M:)가 누락된 발화 줄이 있습니다',
-        detail: '대본의 모든 발화 줄은 "W: " 또는 "M: "로 시작해야 TTS 음성이 정확히 화자별로 분리됩니다.',
-        autoFixHint: '대본의 모든 발화 줄 앞에 정확한 화자 기호(W: 또는 M:)를 붙여 주세요.',
+        title: '화자 기호(W:, M:)가 지정되지 않은 발화 줄이 있습니다',
+        detail: '화자가 바뀌는 줄 앞에 "W: " 또는 "M: "를 붙여 주세요. 화자 표기가 없는 줄은 직전 화자가 이어서 말하는 것으로 처리됩니다.',
+        autoFixHint: '화자가 바뀌는 발화 줄 앞에 정확한 화자 기호(W: 또는 M:)를 붙여 주세요.',
       });
     }
 

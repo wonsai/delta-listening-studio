@@ -582,7 +582,7 @@ export const AudioScriptBuilder: React.FC<AudioScriptBuilderProps> = ({
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    영어 듣기 대본 (줄 앞에 W:, M:, N:을 붙이면 화자별 성우가 자동 분리됩니다)
+                    영어 듣기 대본 (화자가 바뀌는 줄 앞에만 W:, M:, N:을 붙이세요 · 표기가 없는 줄은 직전 화자가 이어서 말합니다)
                   </label>
                   <textarea
                     rows={10}

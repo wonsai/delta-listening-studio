@@ -164,6 +164,8 @@ export interface TtsConfig {
   pausePara: number;      // 빈 줄/화자 전환 추가 쉼(초)
   includeChime: boolean;  // 문항 시작 시 듣기평가 차임벨 삽입
   includeKoreanIntro: boolean; // 문항 번호 안내 멘트 포함 여부
+  koreanVoice: string;    // 한국어 안내 성우 ID (Supertonic F1~F5, M1~M5)
+  koreanSpeed: number;    // 한국어 안내 발화 속도 (0.8 ~ 1.2)
   gapBetweenItemsSec: number;  // 합본 MP3 제작 시 문항 간 풀이 대기 시간(초)
   geminiVoices: {
     M: string;
