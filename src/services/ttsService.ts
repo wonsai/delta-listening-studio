@@ -1,6 +1,16 @@
 import { Mp3Encoder } from '@breezystack/lamejs';
 import { ListeningItem, TtsConfig } from '../types/assessment';
 import { assignVoices, parseScript, ScriptSegment } from './wordUtils';
+import {
+  idbClearModelAssets,
+  idbGetModelAsset,
+  idbGetSetting,
+  idbListModelAssetsMeta,
+  idbPutModelAsset,
+  idbSetSetting,
+  isFileProtocolEnv,
+  requestPersistentStorage,
+} from './persistentStorage';
 
 export const GEMINI_VOICES: { id: string; label: string; gender: 'F' | 'M' }[] = [
   { id: 'Kore', label: 'Kore · 미국 여성 (명료·아나운서 톤)', gender: 'F' },
@@ -35,6 +45,307 @@ interface KokoroInstance {
 let cachedKokoro: KokoroInstance | null = null;
 let cachedKokoroDeviceLabel = '';
 
+const KOKORO_CACHE_NAME = 'delta-kokoro-cache-v1';
+const KOKORO_CFG_STORAGE_KEY = 'delta_kokoro_cached_cfg';
+
+interface KokoroEngineConfig {
+  device: string;
+  dtype: string;
+  label: string;
+}
+
+export interface KokoroCacheInfo {
+  cached: boolean;
+  totalBytes: number;
+  fileCount: number;
+  configLabel: string;
+  isFileProtocol: boolean;
+}
+
+let kokoroFetchCacheInstalled = false;
+const kokoroCacheHitUrls = new Set<string>();
+const pendingKokoroCacheWrites = new Set<Promise<void>>();
+
+function isKokoroCacheableUrl(rawUrl: string): boolean {
+  return (
+    rawUrl.includes('huggingface.co/onnx-community/Kokoro-82M') ||
+    rawUrl.includes('cdn.jsdelivr.net/npm/kokoro-js') ||
+    rawUrl.includes('esm.sh/kokoro-js') ||
+    rawUrl.includes('cdn.jsdelivr.net/npm/onnxruntime-web') ||
+    rawUrl.includes('cdn.jsdelivr.net/npm/@huggingface/transformers')
+  );
+}
+
+function installKokoroFetchCache(): void {
+  if (kokoroFetchCacheInstalled) return;
+  if (typeof window === 'undefined' || typeof window.fetch !== 'function') return;
+  kokoroFetchCacheInstalled = true;
+
+  const origFetch = window.fetch.bind(window);
+  window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const rawUrl =
+      typeof input === 'string'
+        ? input
+        : input instanceof URL
+        ? input.href
+        : input.url;
+
+    if (!rawUrl || !isKokoroCacheableUrl(rawUrl)) {
+      return origFetch(input, init);
+    }
+
+    const method = (
+      init?.method ||
+      (typeof Request !== 'undefined' && input instanceof Request ? input.method : 'GET')
+    ).toUpperCase();
+
+    if (method !== 'GET' && method !== 'HEAD') {
+      return origFetch(input, init);
+    }
+
+    const reqHeaders = new Headers(
+      init?.headers ||
+        (typeof Request !== 'undefined' && input instanceof Request ? input.headers : undefined)
+    );
+    if (reqHeaders.has('range')) {
+      return origFetch(input, init);
+    }
+
+    try {
+      const idbHit = await idbGetModelAsset(rawUrl);
+      if (idbHit) {
+        kokoroCacheHitUrls.add(rawUrl);
+        if (method === 'HEAD') {
+          return new Response(null, {
+            status: 200,
+            headers: {
+              'content-type': idbHit.contentType || 'application/octet-stream',
+              'content-length': String(idbHit.size || idbHit.blob.size),
+            },
+          });
+        }
+        return new Response(idbHit.blob, {
+          status: 200,
+          headers: {
+            'content-type': idbHit.contentType || 'application/octet-stream',
+            'content-length': String(idbHit.blob.size),
+          },
+        });
+      }
+    } catch {
+      // IndexedDB lookup failed; fall through to Cache API / network
+    }
+
+    if (method === 'GET' && typeof caches !== 'undefined') {
+      try {
+        for (const cacheName of [KOKORO_CACHE_NAME, 'transformers-cache']) {
+          const cache = await caches.open(cacheName).catch(() => null);
+          const matched = cache ? await cache.match(rawUrl).catch(() => undefined) : undefined;
+          if (matched && matched.ok) {
+            kokoroCacheHitUrls.add(rawUrl);
+            const mirrorClone = matched.clone();
+            const mirrorTask = (async () => {
+              const blob = await mirrorClone.blob();
+              if (blob.size > 0) {
+                await idbPutModelAsset({
+                  url: rawUrl,
+                  blob,
+                  contentType: matched.headers.get('content-type') || 'application/octet-stream',
+                  size: blob.size,
+                  savedAt: Date.now(),
+                });
+              }
+            })()
+              .catch(() => {
+                // ignore background mirror errors
+              })
+              .finally(() => {
+                pendingKokoroCacheWrites.delete(mirrorTask);
+              });
+            pendingKokoroCacheWrites.add(mirrorTask);
+            return matched;
+          }
+        }
+      } catch {
+        // ignore Cache API errors
+      }
+    }
+
+    const res = await origFetch(input, init);
+    if (method === 'GET' && res.ok && res.status === 200) {
+      try {
+        const clone = res.clone();
+        const contentType = res.headers.get('content-type') || 'application/octet-stream';
+        const writeTask = (async () => {
+          const blob = await clone.blob();
+          if (blob.size <= 0) return;
+          await idbPutModelAsset({
+            url: rawUrl,
+            blob,
+            contentType,
+            size: blob.size,
+            savedAt: Date.now(),
+          });
+          if (typeof caches !== 'undefined') {
+            try {
+              const cache = await caches.open(KOKORO_CACHE_NAME);
+              await cache.put(
+                rawUrl,
+                new Response(blob, {
+                  status: 200,
+                  headers: {
+                    'content-type': contentType,
+                    'content-length': String(blob.size),
+                  },
+                })
+              );
+            } catch {
+              // ignore Cache API quota / availability errors
+            }
+          }
+        })()
+          .catch(() => {
+            // ignore cache write errors
+          })
+          .finally(() => {
+            pendingKokoroCacheWrites.delete(writeTask);
+          });
+        pendingKokoroCacheWrites.add(writeTask);
+      } catch {
+        // clone failed; still return original response
+      }
+    }
+
+    return res;
+  };
+}
+
+async function loadSavedKokoroConfig(): Promise<KokoroEngineConfig | null> {
+  const parseCfg = (raw: string | null): KokoroEngineConfig | null => {
+    if (!raw) return null;
+    try {
+      const obj = JSON.parse(raw) as Partial<KokoroEngineConfig>;
+      if (
+        typeof obj?.device === 'string' &&
+        typeof obj?.dtype === 'string' &&
+        typeof obj?.label === 'string'
+      ) {
+        return { device: obj.device, dtype: obj.dtype, label: obj.label };
+      }
+    } catch {
+      // ignore invalid JSON
+    }
+    return null;
+  };
+
+  try {
+    const lsCfg = parseCfg(localStorage.getItem(KOKORO_CFG_STORAGE_KEY));
+    if (lsCfg) return lsCfg;
+  } catch {
+    // ignore storage errors
+  }
+  const idbCfg = parseCfg(await idbGetSetting(KOKORO_CFG_STORAGE_KEY));
+  if (idbCfg) {
+    try {
+      localStorage.setItem(KOKORO_CFG_STORAGE_KEY, JSON.stringify(idbCfg));
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return idbCfg;
+}
+
+async function saveKokoroConfig(cfg: KokoroEngineConfig): Promise<void> {
+  const serialized = JSON.stringify(cfg);
+  try {
+    localStorage.setItem(KOKORO_CFG_STORAGE_KEY, serialized);
+  } catch {
+    // ignore storage errors
+  }
+  await idbSetSetting(KOKORO_CFG_STORAGE_KEY, serialized);
+}
+
+export async function getKokoroCacheInfo(): Promise<KokoroCacheInfo> {
+  const isFileProtocol = isFileProtocolEnv();
+  const savedCfg = await loadSavedKokoroConfig();
+  const metaList = await idbListModelAssetsMeta();
+  const kokoroMeta = metaList.filter((m) => isKokoroCacheableUrl(m.url));
+  const hasOnnxInIdb = kokoroMeta.some((m) => /\.onnx(\?|$)/i.test(m.url));
+
+  if (hasOnnxInIdb) {
+    const totalBytes = kokoroMeta.reduce((acc, m) => acc + (m.size || 0), 0);
+    return {
+      cached: true,
+      totalBytes,
+      fileCount: kokoroMeta.length,
+      configLabel: savedCfg?.label || '',
+      isFileProtocol,
+    };
+  }
+
+  // IndexedDB가 비어 있으면 Cache API(transformers-cache / delta-kokoro-cache-v1) 확인
+  if (typeof caches !== 'undefined') {
+    try {
+      let hasOnnxInCacheApi = false;
+      let totalBytes = 0;
+      let fileCount = 0;
+      const seenUrls = new Set<string>();
+      for (const name of [KOKORO_CACHE_NAME, 'transformers-cache']) {
+        const cache = await caches.open(name).catch(() => null);
+        if (!cache) continue;
+        const keys = await cache.keys().catch(() => [] as Request[]);
+        for (const req of keys) {
+          if (!isKokoroCacheableUrl(req.url) || seenUrls.has(req.url)) continue;
+          seenUrls.add(req.url);
+          fileCount++;
+          if (/\.onnx(\?|$)/i.test(req.url)) hasOnnxInCacheApi = true;
+          const res = await cache.match(req).catch(() => undefined);
+          const len = Number(res?.headers.get('content-length') || '0');
+          if (len > 0) totalBytes += len;
+        }
+      }
+      if (hasOnnxInCacheApi) {
+        return {
+          cached: true,
+          totalBytes,
+          fileCount,
+          configLabel: savedCfg?.label || '',
+          isFileProtocol,
+        };
+      }
+    } catch {
+      // ignore Cache API errors
+    }
+  }
+
+  return {
+    cached: false,
+    totalBytes: 0,
+    fileCount: 0,
+    configLabel: savedCfg?.label || '',
+    isFileProtocol,
+  };
+}
+
+export async function clearKokoroModelCache(): Promise<void> {
+  cachedKokoro = null;
+  cachedKokoroDeviceLabel = '';
+  kokoroCacheHitUrls.clear();
+  await idbClearModelAssets();
+  if (typeof caches !== 'undefined') {
+    await Promise.allSettled([
+      caches.delete(KOKORO_CACHE_NAME),
+      caches.delete('transformers-cache'),
+    ]);
+  }
+  try {
+    localStorage.removeItem(KOKORO_CFG_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+  await idbSetSetting(KOKORO_CFG_STORAGE_KEY, '');
+}
+
 function yieldToBrowser(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
@@ -54,7 +365,16 @@ async function hasWebGpuAdapter(): Promise<boolean> {
 
 async function loadKokoroEngine(onProgress?: (msg: string) => void): Promise<KokoroInstance> {
   if (cachedKokoro) return cachedKokoro;
-  onProgress?.('브라우저 무료 원어민 TTS 모듈을 불러오는 중...');
+  void requestPersistentStorage();
+  installKokoroFetchCache();
+  kokoroCacheHitUrls.clear();
+
+  const cacheInfo = await getKokoroCacheInfo();
+  onProgress?.(
+    cacheInfo.cached
+      ? '저장된 무료 원어민 TTS 모델과 모듈을 불러오는 중...'
+      : '브라우저 무료 원어민 TTS 모듈을 불러오는 중...'
+  );
   await yieldToBrowser();
 
   let mod: {
@@ -97,7 +417,8 @@ async function loadKokoroEngine(onProgress?: (msg: string) => void): Promise<Kok
   }
 
   const webgpuOk = await hasWebGpuAdapter();
-  const configs: Array<{ device: string; dtype: string; label: string }> = webgpuOk
+  const savedCfg = await loadSavedKokoroConfig();
+  const defaultConfigs: KokoroEngineConfig[] = webgpuOk
     ? [
         { device: 'webgpu', dtype: 'fp32', label: 'WebGPU 고속' },
         { device: 'wasm', dtype: 'q4', label: 'WASM 경량(q4)' },
@@ -108,11 +429,23 @@ async function loadKokoroEngine(onProgress?: (msg: string) => void): Promise<Kok
         { device: 'wasm', dtype: 'q8', label: 'WASM 표준(q8)' },
       ];
 
+  const configs: KokoroEngineConfig[] = [];
+  if (savedCfg && (savedCfg.device !== 'webgpu' || webgpuOk)) {
+    configs.push(savedCfg);
+  }
+  for (const c of defaultConfigs) {
+    if (!configs.some((x) => x.device === c.device && x.dtype === c.dtype)) {
+      configs.push(c);
+    }
+  }
+
   let lastLoadErr = '';
   for (const cfg of configs) {
     let lastPct = -1;
     onProgress?.(
-      `무료 원어민 음성 모델 준비 중... (${cfg.label} · 최초 1회 다운로드 후 자동 캐시)`
+      cacheInfo.cached
+        ? `저장된 무료 원어민 음성 모델 불러오는 중... (${cfg.label} · 재다운로드 없음)`
+        : `무료 원어민 음성 모델 준비 중... (${cfg.label} · 최초 1회 다운로드 후 영구 저장)`
     );
     await yieldToBrowser();
 
@@ -128,6 +461,9 @@ async function loadKokoroEngine(onProgress?: (msg: string) => void): Promise<Kok
               onProgress?.(`무료 원어민 TTS 엔진(${cfg.label}) 준비 완료! 음성 합성 시작...`);
               return;
             }
+            const usingCache =
+              cacheInfo.cached ||
+              Array.from(kokoroCacheHitUrls).some((u) => /\.onnx(\?|$)/i.test(u));
             if (typeof p.progress === 'number') {
               const pct = Math.min(100, Math.max(0, Math.round(p.progress)));
               if (pct !== lastPct) {
@@ -137,15 +473,28 @@ async function loadKokoroEngine(onProgress?: (msg: string) => void): Promise<Kok
                     ? ` · ${(p.loaded / 1048576).toFixed(1)}MB/${(p.total / 1048576).toFixed(1)}MB`
                     : '';
                 onProgress?.(
-                  `원어민 음성 모델 다운로드 중... ${pct}%${mbInfo} (${cfg.label} · 최초 1회)`
+                  usingCache
+                    ? `저장된 무료 원어민 음성 모델 불러오는 중... ${pct}% (${cfg.label} · 재다운로드 없음)`
+                    : `원어민 음성 모델 다운로드 중... ${pct}%${mbInfo} (${cfg.label} · 최초 1회 다운로드 후 영구 저장)`
                 );
               }
             } else if (p.status === 'initiate' && p.file) {
-              onProgress?.(`음성 모델 파일 연결 중... (${p.file})`);
+              onProgress?.(
+                usingCache
+                  ? `저장된 음성 모델 확인 중... (${p.file})`
+                  : `음성 모델 파일 연결 중... (${p.file})`
+              );
             }
           },
         }
       );
+
+      // 방금 받은 모델/음성 파일이 IndexedDB에 완전히 기록될 때까지 대기
+      if (pendingKokoroCacheWrites.size > 0) {
+        onProgress?.(`무료 원어민 음성 모델을 브라우저에 영구 저장 중... (${cfg.label})`);
+        await Promise.allSettled(Array.from(pendingKokoroCacheWrites));
+      }
+      await saveKokoroConfig(cfg);
 
       cachedKokoro = instance;
       cachedKokoroDeviceLabel = cfg.label;

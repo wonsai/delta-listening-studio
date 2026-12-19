@@ -33,6 +33,13 @@ import {
 } from './itemValidator';
 import { buildItemSlotPlan } from './slotPlanner';
 import { countTranscriptWords, formatTranscriptBySpeaker } from './wordUtils';
+import {
+  idbGetSetting,
+  idbSetSetting,
+  readCookieValue,
+  requestPersistentStorage,
+  writeCookieValue,
+} from './persistentStorage';
 
 const STORAGE_KEY = 'delta_authoring_gemini_key';
 const MODEL_STORAGE_KEY = 'delta_authoring_gemini_model';
@@ -76,44 +83,112 @@ export const GEMINI_MODEL_OPTIONS: Array<{
 
 export function getSavedModelPreference(): string {
   try {
-    return localStorage.getItem(MODEL_STORAGE_KEY) || 'auto';
+    const val = localStorage.getItem(MODEL_STORAGE_KEY);
+    if (val) return val;
   } catch {
-    return 'auto';
+    // ignore storage errors
   }
+  const cookieVal = readCookieValue(MODEL_STORAGE_KEY);
+  if (cookieVal) {
+    try {
+      localStorage.setItem(MODEL_STORAGE_KEY, cookieVal);
+    } catch {
+      // ignore storage errors
+    }
+    return cookieVal;
+  }
+  return 'auto';
+}
+
+export async function hydrateModelPreference(): Promise<string> {
+  const existing = getSavedModelPreference();
+  if (existing !== 'auto') return existing;
+  const fromIdb = await idbGetSetting(MODEL_STORAGE_KEY);
+  if (fromIdb && fromIdb !== 'auto') {
+    try {
+      localStorage.setItem(MODEL_STORAGE_KEY, fromIdb);
+    } catch {
+      // ignore storage errors
+    }
+    writeCookieValue(MODEL_STORAGE_KEY, fromIdb);
+    return fromIdb;
+  }
+  return existing;
 }
 
 export function saveModelPreference(modelId: string): void {
   cachedWorkingModel = null;
+  const val = modelId.trim() || 'auto';
+  const stored = val === 'auto' ? '' : val;
+  void requestPersistentStorage();
   try {
-    const val = modelId.trim() || 'auto';
-    if (val === 'auto') {
+    if (!stored) {
       localStorage.removeItem(MODEL_STORAGE_KEY);
     } else {
-      localStorage.setItem(MODEL_STORAGE_KEY, val);
+      localStorage.setItem(MODEL_STORAGE_KEY, stored);
     }
   } catch {
     // ignore storage errors
   }
+  writeCookieValue(MODEL_STORAGE_KEY, stored);
+  void idbSetSetting(MODEL_STORAGE_KEY, stored);
 }
 
 export function getSavedApiKey(): string {
   try {
-    return localStorage.getItem(STORAGE_KEY) || '';
+    const fromLs = localStorage.getItem(STORAGE_KEY);
+    if (fromLs && fromLs.trim()) return fromLs.trim();
   } catch {
-    return '';
+    // ignore storage errors
   }
+  const fromCookie = readCookieValue(STORAGE_KEY).trim();
+  if (fromCookie) {
+    try {
+      localStorage.setItem(STORAGE_KEY, fromCookie);
+    } catch {
+      // ignore storage errors
+    }
+    return fromCookie;
+  }
+  return '';
+}
+
+export async function hydratePersistedApiKey(): Promise<string> {
+  const existing = getSavedApiKey();
+  if (existing) {
+    // 기존에 localStorage에만 저장되어 있던 키도 IndexedDB/쿠키로 자동 미러링
+    void requestPersistentStorage();
+    writeCookieValue(STORAGE_KEY, existing);
+    void idbSetSetting(STORAGE_KEY, existing);
+    return existing;
+  }
+  const fromIdb = (await idbGetSetting(STORAGE_KEY))?.trim() || '';
+  if (fromIdb) {
+    try {
+      localStorage.setItem(STORAGE_KEY, fromIdb);
+    } catch {
+      // ignore storage errors
+    }
+    writeCookieValue(STORAGE_KEY, fromIdb);
+    return fromIdb;
+  }
+  return '';
 }
 
 export function saveApiKey(key: string): void {
+  const trimmed = key.trim();
+  void requestPersistentStorage();
   try {
-    if (key.trim()) {
-      localStorage.setItem(STORAGE_KEY, key.trim());
+    if (trimmed) {
+      localStorage.setItem(STORAGE_KEY, trimmed);
     } else {
       localStorage.removeItem(STORAGE_KEY);
     }
   } catch {
     // ignore storage errors
   }
+  writeCookieValue(STORAGE_KEY, trimmed);
+  void idbSetSetting(STORAGE_KEY, trimmed);
 }
 
 export const FIXED_GEMINI_MODEL = 'gemini-3.5-flash-lite';

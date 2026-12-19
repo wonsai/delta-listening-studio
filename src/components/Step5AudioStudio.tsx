@@ -43,11 +43,14 @@ import {
   DecodedAudioMetrics,
   GEMINI_VOICES,
   KOKORO_VOICES,
+  KokoroCacheInfo,
   TimelineAudioClipEntry,
   buildTimelineExamMp3,
+  clearKokoroModelCache,
   createGapCuePcm,
   createStandaloneChimeBlob,
   decodeAudioMetrics,
+  getKokoroCacheInfo,
   rebuildSingleItemAudioBlob,
   synthesizeItemMp3,
   synthesizeKoreanIntroMp3,
@@ -187,6 +190,36 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
   const playbackStartWallRef = useRef<number>(0);
   const playbackOffsetRef = useRef<number>(0);
   const playbackTotalRef = useRef<number>(0);
+  const [kokoroCacheInfo, setKokoroCacheInfo] = useState<KokoroCacheInfo | null>(null);
+  const [clearingKokoroCache, setClearingKokoroCache] = useState(false);
+
+  const refreshKokoroCacheInfo = async () => {
+    try {
+      const info = await getKokoroCacheInfo();
+      setKokoroCacheInfo(info);
+    } catch {
+      // ignore cache check errors
+    }
+  };
+
+  useEffect(() => {
+    void refreshKokoroCacheInfo();
+  }, []);
+
+  const handleClearKokoroCache = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const ok = window.confirm(
+      '브라우저에 저장된 무료 원어민 TTS(Kokoro) 음성 모델을 삭제할까요?\n다음번에 무료 TTS를 사용할 때 다시 다운로드합니다.'
+    );
+    if (!ok) return;
+    setClearingKokoroCache(true);
+    try {
+      await clearKokoroModelCache();
+      await refreshKokoroCacheInfo();
+    } finally {
+      setClearingKokoroCache(false);
+    }
+  };
 
   // 분리된 문항 파트 맵 (차임벨 / 문항번호 안내)
   const partClipMap = useMemo(() => {
@@ -1125,6 +1158,9 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
         audioMainBlob: result.mainBlob,
       });
       onSetCombinedAudio(null);
+      if (ttsConfig.engine === 'browser') {
+        void refreshKokoroCacheInfo();
+      }
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? err.message : '음성 생성 중 오류가 발생했습니다.'
@@ -1181,6 +1217,9 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
         });
       }
       onSetCombinedAudio(null);
+      if (ttsConfig.engine === 'browser') {
+        void refreshKokoroCacheInfo();
+      }
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? err.message : '일괄 음성 합성 중 오류가 발생했습니다.'
@@ -2127,18 +2166,50 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                     : 'border-slate-200 bg-white hover:border-slate-300'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs sm:text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
                     <Volume2 className="w-4 h-4 text-emerald-600" />
                     브라우저 무료 원어민 신경망 TTS (Kokoro ONNX)
                   </span>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-[#09396A]">
-                    API 키 불필요 · 무제한
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {kokoroCacheInfo?.cached ? (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                        ✓ 모델 저장됨
+                        {kokoroCacheInfo.totalBytes > 0
+                          ? ` (${(kokoroCacheInfo.totalBytes / 1048576).toFixed(0)}MB)`
+                          : ''}
+                        {' · 재다운로드 없음'}
+                      </span>
+                    ) : (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-[#09396A]">
+                        API 키 불필요 · 최초 1회 자동 저장
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
-                  API 키 없이도 브라우저에서 직접 미국·영국 원어민 남녀 발음을 합성해 MP3로 저장합니다. (최초 1회 경량 모델 자동 다운로드 후 브라우저에 캐시되며 WebGPU 지원 PC에서는 고속 작동)
+                  API 키 없이도 브라우저에서 직접 미국·영국 원어민 남녀 발음을 합성해 MP3로 저장합니다. 최초 1회 모델 다운로드 후 IndexedDB·브라우저 캐시에 영구 저장되어 다음 접속부터는 재다운로드 없이 바로 사용됩니다.
                 </p>
+                {kokoroCacheInfo?.cached && (
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70">
+                    <span className="text-[10px] font-semibold text-emerald-700">
+                      저장 상태: {kokoroCacheInfo.configLabel || 'Kokoro 모델'} ({kokoroCacheInfo.fileCount}개 파일 보관 중)
+                    </span>
+                    <button
+                      type="button"
+                      disabled={clearingKokoroCache}
+                      onClick={handleClearKokoroCache}
+                      className="text-[10px] font-bold text-slate-500 hover:text-rose-600 underline underline-offset-2 disabled:opacity-50"
+                    >
+                      {clearingKokoroCache ? '삭제 중...' : '저장 모델 삭제'}
+                    </button>
+                  </div>
+                )}
+                {kokoroCacheInfo?.isFileProtocol && (
+                  <div className="mt-2 p-2 rounded-lg bg-amber-50 border border-amber-300 text-[10px] text-amber-900 leading-relaxed">
+                    ⚠ 현재 HTML 파일을 직접(<code className="font-mono font-bold">file://</code>) 열어 사용 중이라 브라우저 보안 정책상 모델 영구 저장이 유지되지 않을 수 있습니다. <strong>DELTA_출제스튜디오_서버실행.bat</strong> 또는 배포된 <strong>https://</strong> 주소로 접속해 주세요.
+                  </div>
+                )}
               </button>
             </div>
 

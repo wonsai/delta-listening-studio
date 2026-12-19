@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   KeyRound,
   Download,
   Upload,
@@ -7,6 +8,7 @@ import {
   ChevronUp,
   Home,
   LayoutGrid,
+  X,
 } from 'lucide-react';
 import { ApiKeyModal } from './ApiKeyModal';
 
@@ -19,6 +21,8 @@ interface HeaderProps {
   onSelectStep: (step: number) => void;
   onGoIntro?: () => void;
   itemCount: number;
+  readyAudioCount?: number;
+  hasCombinedAudio?: boolean;
   apiKey: string;
   onSaveApiKey: (key: string) => void;
   openApiKeyModalSignal?: number;
@@ -46,6 +50,8 @@ export const Header: React.FC<HeaderProps> = ({
   onSelectStep,
   onGoIntro,
   itemCount,
+  readyAudioCount = 0,
+  hasCombinedAudio = false,
   apiKey,
   onSaveApiKey,
   openApiKeyModalSignal = 0,
@@ -60,6 +66,8 @@ export const Header: React.FC<HeaderProps> = ({
       : [];
   const badgeStepNum = workspaceMode === 'audio' ? 1 : 3;
   const [showKeyModal, setShowKeyModal] = useState(false);
+  const [backupWarningMode, setBackupWarningMode] = useState<'export' | 'import' | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // 스크롤 다운 시 상단 메뉴 자동 축소 상태 (히스테리시스 + 문서 높이 보존으로 떨림 원천 방지)
   const [isScrolled, setIsScrolled] = useState(false);
@@ -135,10 +143,41 @@ export const Header: React.FC<HeaderProps> = ({
     }
   }, [openApiKeyModalSignal]);
 
+  useEffect(() => {
+    if (!backupWarningMode) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setBackupWarningMode(null);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [backupWarningMode]);
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     if (f) onImportJson(f);
     e.target.value = '';
+  };
+
+  const handleClickExport = () => {
+    if (itemCount === 0) {
+      onExportJson();
+      return;
+    }
+    setBackupWarningMode('export');
+  };
+
+  const handleClickImport = () => {
+    setBackupWarningMode('import');
+  };
+
+  const handleConfirmBackupAction = () => {
+    const mode = backupWarningMode;
+    setBackupWarningMode(null);
+    if (mode === 'export') {
+      onExportJson();
+    } else if (mode === 'import') {
+      fileInputRef.current?.click();
+    }
   };
 
   return (
@@ -245,25 +284,21 @@ export const Header: React.FC<HeaderProps> = ({
 
                 <button
                   type="button"
-                  onClick={onExportJson}
+                  onClick={handleClickExport}
                   className="hidden md:inline-flex p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition"
-                  title="백업 저장 (JSON)"
+                  title="백업 저장 (JSON) · ※ 음원은 백업되지 않으니 미리 다운로드하세요"
                 >
                   <Download className="w-3.5 h-3.5" />
                 </button>
 
-                <label
-                  className="hidden md:inline-flex p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
-                  title="저장해 둔 JSON 프로젝트 파일 불러오기"
+                <button
+                  type="button"
+                  onClick={handleClickImport}
+                  className="hidden md:inline-flex p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition"
+                  title="저장해 둔 JSON 프로젝트 파일 불러오기 · ※ 음원은 백업되지 않으니 미리 다운로드하세요"
                 >
                   <Upload className="w-3.5 h-3.5" />
-                  <input
-                    type="file"
-                    accept=".json"
-                    className="hidden"
-                    onChange={handleFileChange}
-                  />
-                </label>
+                </button>
 
                 <button
                   type="button"
@@ -358,27 +393,23 @@ export const Header: React.FC<HeaderProps> = ({
 
                 <button
                   type="button"
-                  onClick={onExportJson}
+                  onClick={handleClickExport}
                   className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 border border-slate-200 hover:bg-slate-50 transition"
-                  title="현재 작업 중인 문항 세트를 JSON 파일로 백업"
+                  title="현재 작업 중인 문항 세트를 JSON 파일로 백업 (※ 음원은 백업되지 않으니 미리 다운로드하세요)"
                 >
                   <Download className="w-3.5 h-3.5" />
                   백업 저장
                 </button>
 
-                <label
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 border border-slate-200 hover:bg-slate-50 transition cursor-pointer"
-                  title="저장해 둔 JSON 프로젝트 파일 불러오기"
+                <button
+                  type="button"
+                  onClick={handleClickImport}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 border border-slate-200 hover:bg-slate-50 transition"
+                  title="저장해 둔 JSON 프로젝트 파일 불러오기 (※ 음원은 백업되지 않으니 미리 다운로드하세요)"
                 >
                   <Upload className="w-3.5 h-3.5" />
                   불러오기
-                  <input
-                    type="file"
-                    accept=".json"
-                    className="hidden"
-                    onChange={handleFileChange}
-                  />
-                </label>
+                </button>
 
                 <button
                   type="button"
@@ -478,6 +509,114 @@ export const Header: React.FC<HeaderProps> = ({
           </header>
         )}
       </div>
+
+      {/* 숨겨진 JSON 백업 불러오기 파일 선택 입력 (축소/확장 헤더 전환 시에도 유지) */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".json"
+        className="hidden"
+        onChange={handleFileChange}
+      />
+
+      {/* 백업 / 불러오기 전 음원 미포함 경고 모달 */}
+      {backupWarningMode && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setBackupWarningMode(null);
+          }}
+        >
+          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden border border-slate-200">
+            <div className="h-1.5 bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500" />
+            <div className="p-5 sm:p-6 space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                    <AlertTriangle className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-extrabold text-slate-900">
+                      {backupWarningMode === 'export'
+                        ? '문항 백업 전 주의사항 (음원 미포함)'
+                        : '문항 불러오기 전 주의사항 (음원 미포함)'}
+                    </h2>
+                    <p className="text-[11px] font-semibold text-amber-700">
+                      음원(MP3)은 반드시 미리 다운로드해 두세요!
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setBackupWarningMode(null)}
+                  className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition"
+                  aria-label="닫기"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs sm:text-[13px] text-amber-950 leading-relaxed space-y-2">
+                {backupWarningMode === 'export' ? (
+                  <>
+                    <p>
+                      문항 백업 파일(<strong>.json</strong>)에는{' '}
+                      <strong>문항 텍스트·대본·설정</strong>만 저장되며,{' '}
+                      <strong className="text-rose-700">생성된 음원(MP3)은 백업되지 않습니다.</strong>
+                    </p>
+                    <p>
+                      음원은 반드시 <strong>[듣기 음성 스튜디오]</strong>에서 미리
+                      다운로드해 따로 보관해 주세요.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p>
+                      백업 파일(<strong>.json</strong>)에는{' '}
+                      <strong className="text-rose-700">음원(MP3)이 포함되어 있지 않아</strong>{' '}
+                      불러오기 시 문항·대본·설정만 복원됩니다.
+                    </p>
+                    <p>
+                      현재 작업 중인 음원이 있다면 덮어씌워지기 전에 반드시{' '}
+                      <strong>[듣기 음성 스튜디오]</strong>에서 미리 다운로드해
+                      놓으세요.
+                    </p>
+                  </>
+                )}
+              </div>
+
+              {(readyAudioCount > 0 || hasCombinedAudio) && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 font-bold leading-relaxed">
+                  ⚠ 현재 생성되어 있는 음원({readyAudioCount}개 문항
+                  {hasCombinedAudio ? ' · 합본 포함' : ''})이 있습니다!{' '}
+                  {backupWarningMode === 'export'
+                    ? '백업 전에 MP3 파일을 먼저 다운로드했는지 꼭 확인해 주세요.'
+                    : '불러오기를 진행하면 현재 음원은 사라집니다. 먼저 다운로드했는지 꼭 확인해 주세요.'}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setBackupWarningMode(null)}
+                  className="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition"
+                >
+                  취소
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmBackupAction}
+                  className="px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold text-white bg-[#09396A] hover:bg-[#0c4b8a] shadow-xs transition"
+                >
+                  {backupWarningMode === 'export'
+                    ? '확인 · 문항 백업(.json) 저장'
+                    : '확인 · 백업 파일(.json) 선택'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Gemini API 키 설정 및 초보자 발급 튜토리얼 모달 */}
       <ApiKeyModal

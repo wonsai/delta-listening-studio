@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   BookOpen,
@@ -32,6 +32,7 @@ import {
   saveModelPreference,
   testGeminiApiKey,
 } from '../services/geminiService';
+import { isFileProtocolEnv } from '../services/persistentStorage';
 
 interface ApiKeyModalProps {
   isOpen: boolean;
@@ -65,9 +66,16 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [pasteNotice, setPasteNotice] = useState<string | null>(null);
+  const wasOpenRef = useRef(false);
+  const isFileProtocol = isFileProtocolEnv();
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      wasOpenRef.current = false;
+      return;
+    }
+    if (wasOpenRef.current) return;
+    wasOpenRef.current = true;
     setDraftKey(apiKey);
     setDraftModel(getSavedModelPreference());
     setTestResult(null);
@@ -105,7 +113,16 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
     setTesting(true);
     setTestResult(null);
     const res = await testGeminiApiKey(trimmedDraft, draftModel);
-    setTestResult(res);
+    if (res.ok) {
+      saveModelPreference(draftModel);
+      onSaveApiKey(trimmedDraft);
+      setTestResult({
+        ok: true,
+        message: `${res.message} (브라우저에 자동 저장되었습니다)`,
+      });
+    } else {
+      setTestResult(res);
+    }
     setTesting(false);
   };
 
@@ -185,6 +202,16 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
               Google AI Studio API 키는 보통 <code className="font-mono font-bold">AQ.</code> 또는{' '}
               <code className="font-mono font-bold">AIza</code>로 시작합니다. 프로젝트 번호나 이름이 아닌{' '}
               <strong>API 키</strong>가 복사되었는지 확인해 주세요.
+            </span>
+          </div>
+        )}
+
+        {isFileProtocol && (
+          <div className="mt-2 p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-[11px] text-amber-900 flex items-start gap-2">
+            <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-600" />
+            <span>
+              현재 HTML 파일을 직접(<code className="font-mono font-bold">file://</code>) 열어 사용 중입니다. 브라우저 보안 정책상 창을 닫으면 저장된 API 키나 무료 TTS 모델 캐시가 초기화될 수 있습니다. 영구 저장을 원하시면{' '}
+              <strong>DELTA_출제스튜디오_서버실행.bat</strong> 또는 배포된 웹 주소(<strong>https://</strong>)로 열어 주세요.
             </span>
           </div>
         )}
@@ -354,7 +381,7 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
               <p className="text-xs text-slate-500 mt-1">
                 {activeTab === 'tutorial'
                   ? '처음이셔도 괜찮아요! 아래 4단계만 따라 하시면 1~2분 안에 무료 API 키를 연결할 수 있습니다.'
-                  : '입력하신 API 키는 외부 서버로 전송되지 않으며, 현재 브라우저(LocalStorage)에만 안전하게 보관됩니다.'}
+                  : '입력한 키는 외부 서버로 전송되지 않으며 브라우저(IndexedDB·LocalStorage)에 영구 저장되어 창을 닫아도 유지됩니다. (시크릿 모드·종료 시 사이트 데이터 자동 삭제 설정 제외)'}
               </p>
             </div>
             <button

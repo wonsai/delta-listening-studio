@@ -18,9 +18,12 @@ import {
   auditAndFixListeningItem,
   generateListeningItems,
   getSavedApiKey,
+  hydrateModelPreference,
+  hydratePersistedApiKey,
   refineSingleItem,
   saveApiKey,
 } from './services/geminiService';
+import { requestPersistentStorage } from './services/persistentStorage';
 import { validateListeningItem } from './services/itemValidator';
 import { sanitizeFilename, triggerBlobDownload } from './services/hwpxService';
 import { Header, WorkspaceMode } from './components/Header';
@@ -200,6 +203,26 @@ export const App: React.FC = () => {
   const [params, setParams] = useState<GenerationParams>(INITIAL_PARAMS);
   const [items, setItems] = useState<ListeningItem[]>([]);
   const [activeIndex, setActiveIndex] = useState<number>(0);
+
+  // 브라우저 영구 저장 권한 요청 및 IndexedDB 백업 설정(API 키·모델 우선순위) 복원
+  useEffect(() => {
+    let cancelled = false;
+    void requestPersistentStorage();
+    void hydrateModelPreference();
+    void (async () => {
+      const recoveredKey = await hydratePersistedApiKey();
+      if (cancelled || !recoveredKey) return;
+      if (!initialKey.trim()) {
+        setApiKey(recoveredKey);
+        setTtsConfig((prev) =>
+          prev.engine === 'browser' ? { ...prev, engine: 'gemini' } : prev
+        );
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [initialKey]);
 
   // 출제 문항이 있을 때 탭 닫기/새로고침 실수 방지
   useEffect(() => {
@@ -803,7 +826,11 @@ export const App: React.FC = () => {
     const blob = new Blob([payload], { type: 'application/json' });
     const filename = `${sanitizeFilename(params.assessmentTitle)}_출제프로젝트.json`;
     triggerBlobDownload(blob, filename);
-    showNotice('success', `출제 프로젝트 백업 파일('${filename}')을 저장했습니다.`);
+    showNotice(
+      'success',
+      `출제 프로젝트 백업 파일('${filename}')을 저장했습니다. (※ 음원은 백업되지 않으니 [듣기 음성 스튜디오]에서 반드시 별도로 다운로드해 두세요)`,
+      8000
+    );
   };
 
   const handleImportJson = async (file: File) => {
@@ -814,6 +841,7 @@ export const App: React.FC = () => {
         throw new Error('올바른 DELTA 출제 프로젝트 JSON 형식이 아닙니다.');
       }
       revokeItemAudioUrls(items);
+      handleSetCombinedAudio(null);
       if (parsed.params) {
         setParams((prev) => ({ ...prev, ...parsed.params }));
       }
@@ -833,8 +861,9 @@ export const App: React.FC = () => {
       setWorkspaceMode('exam');
       setCurrentStep(3);
       showNotice(
-        'success',
-        `프로젝트 파일에서 총 ${parsed.items.length}문항을 성공적으로 불러왔습니다.`
+        'info',
+        `프로젝트 파일에서 총 ${parsed.items.length}문항을 불러왔습니다. (※ 백업 파일에는 음원이 포함되지 않으므로 [듣기 음성 스튜디오]에서 음원을 다시 생성해 주세요)`,
+        8000
       );
     } catch (err) {
       showNotice(
@@ -874,6 +903,8 @@ export const App: React.FC = () => {
         }}
         onGoIntro={() => setHasEntered(false)}
         itemCount={items.length}
+        readyAudioCount={items.filter((it) => Boolean(it.audioBlob)).length}
+        hasCombinedAudio={Boolean(combinedBlob)}
         apiKey={apiKey}
         onSaveApiKey={handleSaveApiKey}
         openApiKeyModalSignal={apiKeyModalSignal}
