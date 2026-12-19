@@ -8,6 +8,8 @@ import {
   ChevronUp,
   Home,
   LayoutGrid,
+  Lock,
+  ShieldCheck,
   X,
 } from 'lucide-react';
 import { ApiKeyModal } from './ApiKeyModal';
@@ -28,6 +30,8 @@ interface HeaderProps {
   openApiKeyModalSignal?: number;
   onExportJson: () => void;
   onImportJson: (file: File) => void;
+  supportTeamMode?: boolean;
+  onOpenSupportModeModal?: () => void;
 }
 
 const EXAM_STEPS = [
@@ -57,6 +61,8 @@ export const Header: React.FC<HeaderProps> = ({
   openApiKeyModalSignal = 0,
   onExportJson,
   onImportJson,
+  supportTeamMode = false,
+  onOpenSupportModeModal,
 }) => {
   const activeSteps =
     workspaceMode === 'audio'
@@ -253,13 +259,13 @@ export const Header: React.FC<HeaderProps> = ({
                 </nav>
               ) : (
                 <div className="text-xs font-bold text-slate-500 truncate">
-                  작업 선택 (음원 생성 · 문항 생성)
+                  {supportTeamMode ? '작업 선택 (음원 생성 · 문항 생성)' : '음원 생성 스튜디오'}
                 </div>
               )}
 
               {/* 우측 미니 유틸리티 버튼 & 상단 펼치기 */}
               <div className="flex items-center gap-1 shrink-0">
-                {workspaceMode !== 'select' && (
+                {workspaceMode !== 'select' && supportTeamMode && (
                   <button
                     type="button"
                     onClick={() => onSelectWorkspaceMode('select')}
@@ -316,6 +322,32 @@ export const Header: React.FC<HeaderProps> = ({
                   </span>
                 </button>
 
+                {onOpenSupportModeModal && (
+                  <button
+                    type="button"
+                    onClick={onOpenSupportModeModal}
+                    title={
+                      supportTeamMode
+                        ? '지원단 모드 활성화됨 (클릭하여 해제/확인)'
+                        : '지원단 비밀번호 입력 후 문항 생성 기능 활성화'
+                    }
+                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition ${
+                      supportTeamMode
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100 hover:text-[#09396A]'
+                    }`}
+                  >
+                    {supportTeamMode ? (
+                      <ShieldCheck className="w-3 h-3 text-emerald-600" />
+                    ) : (
+                      <Lock className="w-3 h-3" />
+                    )}
+                    <span className="hidden lg:inline">
+                      {supportTeamMode ? '지원단 ON' : '지원단 모드'}
+                    </span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={() => {
@@ -357,17 +389,21 @@ export const Header: React.FC<HeaderProps> = ({
                         ? '음원 생성 전용'
                         : workspaceMode === 'exam'
                         ? '문항 출제 모드'
-                        : '교사용 출제 지원'}
+                        : supportTeamMode
+                        ? '교사용 출제 지원'
+                        : '음원 생성 지원'}
                     </span>
                   </div>
                   <p className="text-xs text-slate-500">
-                    영어듣기 평가 출제 도움(영어 음원 제작, 문항 편집 등)
+                    {supportTeamMode
+                      ? '영어듣기 평가 출제 도움(영어 음원 제작, 문항 편집 등)'
+                      : '영어듣기 평가 원어민 음원(MP3) 제작 및 타임라인 편집'}
                   </p>
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                {workspaceMode !== 'select' && (
+                {workspaceMode !== 'select' && supportTeamMode && (
                   <button
                     type="button"
                     onClick={() => onSelectWorkspaceMode('select')}
@@ -423,6 +459,30 @@ export const Header: React.FC<HeaderProps> = ({
                   <KeyRound className="w-3.5 h-3.5" />
                   {apiKey ? 'Gemini API 연결됨' : 'API 키 설정'}
                 </button>
+
+                {onOpenSupportModeModal && (
+                  <button
+                    type="button"
+                    onClick={onOpenSupportModeModal}
+                    title={
+                      supportTeamMode
+                        ? '지원단 모드 활성화됨 (클릭하여 해제/확인)'
+                        : '지원단 비밀번호 입력 후 문항 생성 기능 활성화'
+                    }
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
+                      supportTeamMode
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100 hover:text-[#09396A]'
+                    }`}
+                  >
+                    {supportTeamMode ? (
+                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                    ) : (
+                      <Lock className="w-3.5 h-3.5" />
+                    )}
+                    {supportTeamMode ? '지원단 모드 ON' : '지원단 모드'}
+                  </button>
+                )}
 
                 {isScrolled && manualExpand && (
                   <button

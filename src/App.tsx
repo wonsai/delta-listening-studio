@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Info, Lock, ShieldCheck, X } from 'lucide-react';
 import {
   GenerationParams,
   ListeningItem,
@@ -36,6 +36,8 @@ import { Step3Editor } from './components/Step3Editor';
 import { Step4HwpxExport } from './components/Step4HwpxExport';
 import { Step5AudioStudio } from './components/Step5AudioStudio';
 import { ManualWebAssistModal } from './components/ManualWebAssistModal';
+
+const SUPPORT_MODE_SESSION_KEY = 'delta_support_team_mode';
 
 function renumberItems(list: ListeningItem[]): ListeningItem[] {
   return list.map((it, idx) => ({
@@ -115,6 +117,16 @@ export const App: React.FC = () => {
 
   const [hasEntered, setHasEntered] = useState<boolean>(false);
   const [showManualWebModal, setShowManualWebModal] = useState<boolean>(false);
+  const [supportTeamMode, setSupportTeamMode] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem(SUPPORT_MODE_SESSION_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [showSupportModal, setShowSupportModal] = useState<boolean>(false);
+  const [supportPassDraft, setSupportPassDraft] = useState<string>('');
+  const [supportPassError, setSupportPassError] = useState<string>('');
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>('select');
   const [audioStep, setAudioStep] = useState<1 | 2>(1);
   const [currentStep, setCurrentStep] = useState<number>(1);
@@ -239,6 +251,15 @@ export const App: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [currentStep, hasEntered, workspaceMode, audioStep]);
 
+  useEffect(() => {
+    if (!showSupportModal) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowSupportModal(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showSupportModal]);
+
   const [generating, setGenerating] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<string>('');
   const [generateElapsedSec, setGenerateElapsedSec] = useState<number>(0);
@@ -321,6 +342,50 @@ export const App: React.FC = () => {
       setTtsConfig((prev) => ({ ...prev, engine: 'browser' }));
       showNotice('info', 'Gemini API 키가 초기화되었습니다. 무료 브라우저 TTS 모드로 전환됩니다.');
     }
+  };
+
+  const openSupportModeModal = () => {
+    setSupportPassDraft('');
+    setSupportPassError('');
+    setShowSupportModal(true);
+  };
+
+  const handleSubmitSupportPassword = (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (supportPassDraft.trim().toLowerCase() !== 'delta') {
+      setSupportPassError('비밀번호가 올바르지 않습니다. 다시 확인해 주세요.');
+      return;
+    }
+    setSupportTeamMode(true);
+    try {
+      sessionStorage.setItem(SUPPORT_MODE_SESSION_KEY, '1');
+    } catch {
+      // ignore storage errors
+    }
+    setShowSupportModal(false);
+    setSupportPassDraft('');
+    setSupportPassError('');
+    showNotice(
+      'success',
+      '지원단 모드가 활성화되었습니다. 이제 [문항 생성] 기능도 함께 이용하실 수 있습니다.'
+    );
+  };
+
+  const handleDisableSupportMode = () => {
+    setSupportTeamMode(false);
+    try {
+      sessionStorage.removeItem(SUPPORT_MODE_SESSION_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    setShowSupportModal(false);
+    if (workspaceMode === 'exam') {
+      setWorkspaceMode('select');
+    }
+    showNotice(
+      'info',
+      '지원단 모드가 해제되어 음원 생성 전용 화면으로 전환되었습니다.'
+    );
   };
 
   const handleChangeParams = (patch: Partial<GenerationParams>) => {
@@ -858,8 +923,13 @@ export const App: React.FC = () => {
       });
       setItems(renumberItems(sanitizedItems));
       setActiveIndex(0);
-      setWorkspaceMode('exam');
-      setCurrentStep(3);
+      if (supportTeamMode) {
+        setWorkspaceMode('exam');
+        setCurrentStep(3);
+      } else {
+        setWorkspaceMode('audio');
+        setAudioStep(1);
+      }
       showNotice(
         'info',
         `프로젝트 파일에서 총 ${parsed.items.length}문항을 불러왔습니다. (※ 백업 파일에는 음원이 포함되지 않으므로 [듣기 음성 스튜디오]에서 음원을 다시 생성해 주세요)`,
@@ -873,14 +943,136 @@ export const App: React.FC = () => {
     }
   };
 
+  const renderSupportModeModal = () => {
+    if (!showSupportModal) return null;
+    return (
+      <div
+        className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) setShowSupportModal(false);
+        }}
+      >
+        <div className="bg-white rounded-2xl shadow-2xl max-w-sm w-full overflow-hidden border border-slate-200">
+          <div className="delta-brand-band" />
+          <div className="p-5 sm:p-6 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                    supportTeamMode
+                      ? 'bg-emerald-100 text-emerald-700'
+                      : 'bg-[#EAF2FB] text-[#09396A]'
+                  }`}
+                >
+                  {supportTeamMode ? (
+                    <ShieldCheck className="w-5 h-5" />
+                  ) : (
+                    <Lock className="w-5 h-5" />
+                  )}
+                </div>
+                <div>
+                  <h2 className="text-base font-extrabold text-slate-900">
+                    {supportTeamMode ? '지원단 모드 활성화됨' : '지원단 모드 인증'}
+                  </h2>
+                  <p className="text-[11px] font-semibold text-slate-500">
+                    {supportTeamMode
+                      ? '문항 생성 · HWPX 출력 사용 가능'
+                      : '비밀번호 입력 시 문항 생성 활성화'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSupportModal(false)}
+                className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition"
+                aria-label="닫기"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {supportTeamMode ? (
+              <div className="space-y-4">
+                <p className="text-xs sm:text-[13px] text-slate-600 leading-relaxed bg-emerald-50 border border-emerald-200 rounded-xl p-3.5">
+                  현재 <strong>지원단 모드</strong>가 켜져 있어 <strong>음원 생성</strong>과{' '}
+                  <strong>문항 생성</strong> 기능을 모두 사용할 수 있습니다.
+                </p>
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={handleDisableSupportMode}
+                    className="px-3.5 py-2 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 transition"
+                  >
+                    지원단 모드 해제
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowSupportModal(false)}
+                    className="px-4 py-2 rounded-xl text-xs font-extrabold text-white bg-[#09396A] hover:bg-[#0c4b8a] transition"
+                  >
+                    닫기
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleSubmitSupportPassword} className="space-y-3.5">
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  지원단 비밀번호를 입력하시면 <strong>문항 생성</strong>(AI 출제 · 편집 · HWPX 시험지 출력) 기능이 함께 표시됩니다.
+                </p>
+                <div>
+                  <input
+                    type="password"
+                    autoFocus
+                    value={supportPassDraft}
+                    onChange={(e) => {
+                      setSupportPassDraft(e.target.value);
+                      if (supportPassError) setSupportPassError('');
+                    }}
+                    placeholder="지원단 비밀번호 입력"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#357DC7] bg-white"
+                  />
+                  {supportPassError && (
+                    <p className="mt-1.5 text-xs font-semibold text-rose-600">
+                      {supportPassError}
+                    </p>
+                  )}
+                </div>
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowSupportModal(false)}
+                    className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition"
+                  >
+                    취소
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-xl text-xs font-extrabold text-white bg-[#09396A] hover:bg-[#0c4b8a] transition shadow-xs"
+                  >
+                    확인 · 지원단 모드 켜기
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   if (!hasEntered) {
     return (
-      <LandingIntro
-        onEnter={() => {
-          setWorkspaceMode('select');
-          setHasEntered(true);
-        }}
-      />
+      <>
+        <LandingIntro
+          supportTeamMode={supportTeamMode}
+          onOpenSupportModeModal={openSupportModeModal}
+          onEnter={() => {
+            setWorkspaceMode('select');
+            setHasEntered(true);
+          }}
+        />
+        {renderSupportModeModal()}
+      </>
     );
   }
 
@@ -910,6 +1102,8 @@ export const App: React.FC = () => {
         openApiKeyModalSignal={apiKeyModalSignal}
         onExportJson={handleExportJson}
         onImportJson={handleImportJson}
+        supportTeamMode={supportTeamMode}
+        onOpenSupportModeModal={openSupportModeModal}
       />
 
       {toast && (
@@ -948,6 +1142,7 @@ export const App: React.FC = () => {
         {workspaceMode === 'select' && (
           <StudioModeSelector
             existingItemCount={items.length}
+            supportTeamMode={supportTeamMode}
             onSelectAudioMode={() => {
               setWorkspaceMode('audio');
               setAudioStep(1);
@@ -1077,6 +1272,8 @@ export const App: React.FC = () => {
         onImportItems={handleImportManualWebItems}
       />
 
+      {renderSupportModeModal()}
+
       <footer className="border-t border-slate-200 bg-white py-4 px-4 sm:px-6 text-center text-xs text-slate-500">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-2">
@@ -1084,7 +1281,11 @@ export const App: React.FC = () => {
               <strong className="text-[#09396A]">DELTA 영어 듣기 평가 지원 스튜디오</strong> · 2022 개정 교육과정 성취기준
             </span>
           </span>
-          <span>교사 출제·인쇄 전용 (원어민 MP3 음원 + 한컴 HWPX 문서 출력)</span>
+          <span>
+            {supportTeamMode
+              ? '교사 출제·인쇄 전용 (원어민 MP3 음원 + 한컴 HWPX 문서 출력)'
+              : '교사 음원 제작 지원 (원어민 MP3 음원 제작 · 타임라인 편집)'}
+          </span>
         </div>
       </footer>
     </div>
