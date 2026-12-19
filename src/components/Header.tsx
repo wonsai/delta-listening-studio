@@ -583,9 +583,6 @@ export const Header: React.FC<HeaderProps> = ({
       {backupWarningMode && (
         <div
           className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setBackupWarningMode(null);
-          }}
         >
           <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden border border-slate-200">
             <div className="h-1.5 bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500" />

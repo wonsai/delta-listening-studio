@@ -346,9 +346,6 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
   return (
     <div
       className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
     >
       <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden border border-slate-200">
         <div className="delta-brand-band shrink-0" />

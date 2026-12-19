@@ -965,9 +965,6 @@ export const App: React.FC = () => {
     return (
       <div
         className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4"
-        onClick={(e) => {
-          if (e.target === e.currentTarget) setShowSupportModal(false);
-        }}
       >
         <div className="bg-white rounded-2xl shadow-2xl max-w-sm w-full overflow-hidden border border-slate-200">
           <div className="delta-brand-band" />

@@ -3727,11 +3727,9 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
         return (
           <div
             className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
-            onClick={() => !broadcastModalState.busy && setBroadcastModalState(null)}
           >
             <div
               className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden"
-              onClick={(e) => e.stopPropagation()}
             >
               <div className="px-5 py-4 bg-indigo-50 border-b border-indigo-200/80 flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -3888,11 +3886,9 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
       {pauseModalState && (
         <div
           className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setPauseModalState(null)}
         >
           <div
             className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
           >
             <div className="px-5 py-4 bg-sky-50 border-b border-sky-200/80 flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -4036,11 +4032,9 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
         return (
           <div
             className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
-            onClick={() => !isBusyTarget && setIntroModalState(null)}
           >
             <div
               className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden"
-              onClick={(e) => e.stopPropagation()}
             >
               <div className="px-5 py-4 bg-violet-50 border-b border-violet-200/80 flex items-center justify-between">
                 <div className="flex items-center gap-2">

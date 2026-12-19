@@ -943,8 +943,8 @@ export async function generateListeningItems(
         const fmtLabel =
           QUESTION_FORMATS.find((f) => f.id === slot.format)?.shortBadge ||
           slot.format;
-        const ttLabel =
-          TEXT_TYPES.find((t) => t.id === slot.textType)?.label || slot.textType;
+        const ttMeta = TEXT_TYPES.find((t) => t.id === slot.textType);
+        const ttLabel = ttMeta?.promptLabel || ttMeta?.label || slot.textType;
         const stdMeta =
           params.mode === 'std'
             ? STD_SKILLS.find((s) => s.value === slot.skill)
@@ -1676,8 +1676,8 @@ export function buildManualWebPrompt(params: GenerationParams): string {
       const fmtLabel =
         QUESTION_FORMATS.find((f) => f.id === slot.format)?.shortBadge ||
         slot.format;
-      const ttLabel =
-        TEXT_TYPES.find((t) => t.id === slot.textType)?.label || slot.textType;
+      const ttMeta = TEXT_TYPES.find((t) => t.id === slot.textType);
+      const ttLabel = ttMeta?.promptLabel || ttMeta?.label || slot.textType;
       const stdMeta =
         params.mode === 'std'
           ? STD_SKILLS.find((s) => s.value === slot.skill)
