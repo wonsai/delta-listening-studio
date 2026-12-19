@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   Check,
   ChevronDown,
@@ -138,262 +138,221 @@ export const Step2GoogleStudioMockup: React.FC = () => (
 );
 
 /**
- * 3단계 스크린샷: Google AI Studio 최신 한국어 UI 기준
- * - 화면 1: [API 키 만들기] 버튼 → [새 키 만들기] 팝업에서 프로젝트 선택 후 [키 만들기]
- * - 화면 2: [API 키 세부정보] 팝업에서 [키 복사] (또는 API 키 우측 복사 아이콘) 클릭
+ * 3단계 스크린샷: Google AI Studio 최신 한국어 UI 기준 — API 키 새로 만들기
+ * [API 키 만들기] 버튼 → [새 키 만들기] 팝업에서 이름(예: 업무용 API)·프로젝트 선택 후 [키 만들기]
  */
-export const Step3CreateAndCopyMockup: React.FC = () => {
-  const [scene, setScene] = useState<'create' | 'copy'>('create');
+export const Step3CreateKeyMockup: React.FC = () => (
+  <BrowserScreenshotFrame
+    url="https://aistudio.google.com/app/apikey"
+    tabTitle="API 키 — Google AI Studio"
+    caption="① 우측 상단 [API 키 만들기] 클릭 → ② '새 키 만들기' 창에서 키 이름(예: 업무용 API)과 프로젝트 선택(없으면 새 프로젝트 만들기) → ③ [키 만들기]를 누른 뒤 4단계로 이동하세요!"
+  >
+    {/* 실제 Google AI Studio 'API 키' 상단 헤더 영역 */}
+    <div className="bg-white px-4 pt-3.5 pb-3 border-b border-slate-200/90 space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
+          API 키
+        </div>
 
-  return (
-    <div className="space-y-2.5">
-      {/* 화면 전환 버튼 (화면 1: 키 만들기 / 화면 2: 키 복사하기) */}
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={() => setScene('create')}
-          className={`flex-1 px-3 py-2 rounded-xl text-xs font-extrabold border transition flex items-center justify-center gap-1.5 ${
-            scene === 'create'
-              ? 'bg-[#09396A] text-white border-[#09396A] shadow-xs'
-              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-          }`}
-        >
-          <span
-            className={`w-5 h-5 rounded-full text-[10px] flex items-center justify-center font-extrabold ${
-              scene === 'create' ? 'bg-white text-[#09396A]' : 'bg-slate-200 text-slate-600'
-            }`}
-          >
-            1
+        <div className="flex items-center gap-2.5">
+          <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700">
+            <FileText className="w-3.5 h-3.5 text-slate-600" />
+            API 빠른 시작
           </span>
-          화면 ① : API 키 만들기
-        </button>
-        <button
-          type="button"
-          onClick={() => setScene('copy')}
-          className={`flex-1 px-3 py-2 rounded-xl text-xs font-extrabold border transition flex items-center justify-center gap-1.5 ${
-            scene === 'copy'
-              ? 'bg-[#09396A] text-white border-[#09396A] shadow-xs'
-              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-          }`}
-        >
-          <span
-            className={`w-5 h-5 rounded-full text-[10px] flex items-center justify-center font-extrabold ${
-              scene === 'copy' ? 'bg-white text-[#09396A]' : 'bg-slate-200 text-slate-600'
-            }`}
-          >
-            2
-          </span>
-          화면 ② : 생성된 키 복사하기
-        </button>
+
+          {/* ① API 키 만들기 알약 버튼 */}
+          <div className="relative">
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white border border-slate-300 text-slate-900 text-xs font-bold shadow-xs ring-2 ring-[#E6002D] ring-offset-2">
+              <KeyRound className="w-3.5 h-3.5 text-slate-700" />
+              API 키 만들기
+              <MousePointerClick className="w-3.5 h-3.5 text-[#E6002D]" />
+            </span>
+            <span className="absolute -top-2.5 -right-2 px-1.5 py-0.5 rounded-full bg-[#E6002D] text-white text-[9px] font-extrabold shadow-sm">
+              ① 클릭
+            </span>
+          </div>
+        </div>
       </div>
 
-      {scene === 'create' ? (
-        <BrowserScreenshotFrame
-          url="https://aistudio.google.com/app/apikey"
-          tabTitle="API 키 — Google AI Studio"
-          caption="① 우측 상단 [API 키 만들기] 클릭 → ② '새 키 만들기' 창에서 프로젝트 선택(없으면 새 프로젝트 만들기) → ③ [키 만들기]를 누른 뒤 위 [화면 ②] 탭을 확인하세요!"
-        >
-          {/* 실제 Google AI Studio 'API 키' 상단 헤더 영역 */}
-          <div className="bg-white px-4 pt-3.5 pb-3 border-b border-slate-200/90 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
-                API 키
-              </div>
+      {/* 그룹화 기준 / 필터링 기준 바 */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] sm:text-[11px]">
+        <div className="flex items-center gap-1.5">
+          <span className="text-slate-500 font-medium">그룹화 기준</span>
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#F1F3F4] border border-slate-300 font-bold text-slate-900">
+            <span className="w-1.5 h-1.5 rounded-full bg-slate-900" />
+            API 키
+          </span>
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-white border border-slate-200 font-medium text-slate-600">
+            프로젝트
+          </span>
+        </div>
 
-              <div className="flex items-center gap-2.5">
-                <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700">
-                  <FileText className="w-3.5 h-3.5 text-slate-600" />
-                  API 빠른 시작
-                </span>
-
-                {/* ① API 키 만들기 알약 버튼 */}
-                <div className="relative">
-                  <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white border border-slate-300 text-slate-900 text-xs font-bold shadow-xs ring-2 ring-[#E6002D] ring-offset-2">
-                    <KeyRound className="w-3.5 h-3.5 text-slate-700" />
-                    API 키 만들기
-                    <MousePointerClick className="w-3.5 h-3.5 text-[#E6002D]" />
-                  </span>
-                  <span className="absolute -top-2.5 -right-2 px-1.5 py-0.5 rounded-full bg-[#E6002D] text-white text-[9px] font-extrabold shadow-sm">
-                    ① 클릭
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* 그룹화 기준 / 필터링 기준 바 */}
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] sm:text-[11px]">
-              <div className="flex items-center gap-1.5">
-                <span className="text-slate-500 font-medium">그룹화 기준</span>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#F1F3F4] border border-slate-300 font-bold text-slate-900">
-                  <span className="w-1.5 h-1.5 rounded-full bg-slate-900" />
-                  API 키
-                </span>
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-white border border-slate-200 font-medium text-slate-600">
-                  프로젝트
-                </span>
-              </div>
-
-              <div className="hidden sm:flex items-center gap-1.5">
-                <span className="text-slate-500 font-medium">필터링 기준</span>
-                <span className="inline-flex items-center gap-3 px-3 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700 font-medium">
-                  모든 프로젝트
-                  <ChevronDown className="w-3 h-3 text-slate-500" />
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* '새 키 만들기' 모달 팝업 영역 */}
-          <div className="p-3.5 sm:p-4 bg-slate-900/[0.04]">
-            <div className="max-w-md mx-auto bg-white rounded-2xl shadow-lg border border-slate-200/90 p-4 sm:p-5 space-y-3.5">
-              {/* 모달 타이틀 */}
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-bold text-slate-900">새 키 만들기</span>
-                <X className="w-4 h-4 text-slate-500" />
-              </div>
-
-              {/* 키 이름 지정 */}
-              <div className="space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-medium text-slate-600">키 이름 지정</span>
-                  <span className="text-[10px] text-slate-400">기본 이름 그대로 두어도 OK</span>
-                </div>
-                <div className="px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 font-medium">
-                  Gemini API Key
-                </div>
-              </div>
-
-              {/* ② 가져온 프로젝트 선택 */}
-              <div className="space-y-1">
-                <span className="text-[11px] font-medium text-slate-600">가져온 프로젝트 선택</span>
-                <div className="relative">
-                  <div className="px-3 py-2 rounded-lg border-2 border-dashed border-[#E6002D]/75 bg-[#F8FAFD] text-xs text-slate-800 font-semibold flex items-center justify-between gap-2">
-                    <span className="truncate">
-                      기본 프로젝트 선택 <span className="text-[10px] font-normal text-slate-500">(목록에 없으면 새 프로젝트 만들기)</span>
-                    </span>
-                    <ChevronDown className="w-3.5 h-3.5 text-slate-600 shrink-0" />
-                  </div>
-                  <span className="absolute -top-2.5 right-2 px-2 py-0.5 rounded-full bg-[#E6002D] text-white text-[9px] font-extrabold shadow-sm">
-                    ② 프로젝트 확인·선택
-                  </span>
-                </div>
-              </div>
-
-              {/* 하단 취소 / ③ 키 만들기 버튼 */}
-              <div className="flex items-center justify-end gap-3 pt-1">
-                <span className="text-xs font-semibold text-slate-700 px-2 py-1">취소</span>
-                <div className="relative">
-                  <span className="inline-flex items-center gap-1 px-4 py-1.5 rounded-full bg-white border border-slate-300 text-xs font-bold text-slate-900 shadow-xs ring-2 ring-[#E6002D] ring-offset-2">
-                    키 만들기
-                    <MousePointerClick className="w-3.5 h-3.5 text-[#E6002D]" />
-                  </span>
-                  <span className="absolute -top-2.5 -right-2 px-1.5 py-0.5 rounded-full bg-[#E6002D] text-white text-[9px] font-extrabold shadow-sm">
-                    ③ 클릭
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </BrowserScreenshotFrame>
-      ) : (
-        <BrowserScreenshotFrame
-          url="https://aistudio.google.com/app/apikey"
-          tabTitle="API 키 세부정보 — Google AI Studio"
-          caption="생성된 키를 클릭하면 열리는 'API 키 세부정보' 창에서 우측 하단 [키 복사] 버튼(또는 API 키 줄 오른쪽 복사 아이콘)을 누른 뒤 4단계로 이동하세요!"
-        >
-          <div className="p-3.5 sm:p-4 bg-slate-900/[0.04]">
-            {/* 실제 'API 키 세부정보' 모달 재현 */}
-            <div className="max-w-md mx-auto bg-white rounded-2xl border border-slate-200 shadow-lg p-4 sm:p-5 space-y-3">
-              {/* 상단 제목 */}
-              <div className="flex items-center justify-between">
-                <span className="text-sm sm:text-base font-bold text-slate-900">
-                  API 키 세부정보
-                </span>
-                <X className="w-4 h-4 text-slate-500" />
-              </div>
-
-              {/* 파란 안내 배너 */}
-              <div className="rounded-xl bg-[#E8F0FE] px-3 py-2.5 flex items-start gap-2">
-                <Lightbulb className="w-4 h-4 text-[#1967D2] shrink-0 mt-0.5" />
-                <div className="text-[11px] text-slate-800 leading-snug">
-                  Gemini API에서 인증 키 사용에 대한 자세한 내용은{' '}
-                  <span className="text-[#1967D2] font-semibold">API 키 문서</span>를 참고하세요.
-                </div>
-              </div>
-
-              {/* 세부정보 필드 목록 */}
-              <div className="space-y-2.5 pt-0.5">
-                {/* API 키 행 (복사 가능 강조) */}
-                <div className="relative rounded-xl bg-[#F8FAFD] border border-[#1A73E8]/35 px-2.5 py-2">
-                  <div className="text-[10px] font-bold text-slate-800">API 키</div>
-                  <div className="flex items-center justify-between gap-2 mt-0.5">
-                    <span className="font-mono text-xs font-semibold text-slate-700 truncate">
-                      AQ.Ab8RN6K9xM2pQ4rT8vW1yZ3bC6fH8QpL4v
-                    </span>
-                    <span
-                      className="p-1 rounded-md bg-white border border-slate-200 text-slate-700 shrink-0"
-                      title="이 아이콘을 눌러도 복사됩니다"
-                    >
-                      <Copy className="w-3.5 h-3.5" />
-                    </span>
-                  </div>
-                </div>
-
-                {/* 이름 / 프로젝트 이름 / 프로젝트 번호 (주의: 아래 항목이 아닌 위 API 키 복사!) */}
-                <div className="grid grid-cols-1 gap-2 px-1 opacity-75">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="text-[10px] font-semibold text-slate-800">이름</div>
-                      <div className="text-[11px] text-slate-500">Gemini API Key</div>
-                    </div>
-                    <Copy className="w-3.5 h-3.5 text-slate-400" />
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="text-[10px] font-semibold text-slate-800">프로젝트 이름</div>
-                      <div className="text-[11px] text-slate-500 font-mono">
-                        projects/123456789012
-                      </div>
-                    </div>
-                    <Copy className="w-3.5 h-3.5 text-slate-400" />
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="text-[10px] font-semibold text-slate-800">프로젝트 번호</div>
-                      <div className="text-[11px] text-slate-500 font-mono">123456789012</div>
-                    </div>
-                    <Copy className="w-3.5 h-3.5 text-slate-400" />
-                  </div>
-                </div>
-              </div>
-
-              {/* 하단 액션 바: 키 삭제 | cURL 빠른 시작 복사 | [키 복사] */}
-              <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
-                <span className="text-[11px] font-semibold text-slate-700">키 삭제</span>
-
-                <div className="flex items-center gap-2.5">
-                  <span className="hidden sm:inline text-[11px] font-semibold text-slate-700">
-                    cURL 빠른 시작 복사
-                  </span>
-
-                  {/* ④ 키 복사 알약 버튼 */}
-                  <div className="relative">
-                    <span className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-white border border-slate-300 text-xs font-bold text-slate-900 shadow-xs ring-2 ring-[#E6002D] ring-offset-2">
-                      키 복사
-                      <MousePointerClick className="w-3.5 h-3.5 text-[#E6002D]" />
-                    </span>
-                    <span className="absolute -top-3 -right-2 px-1.5 py-0.5 rounded-full bg-[#E6002D] text-white text-[9px] font-extrabold shadow-sm">
-                      ④ 복사!
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </BrowserScreenshotFrame>
-      )}
+        <div className="hidden sm:flex items-center gap-1.5">
+          <span className="text-slate-500 font-medium">필터링 기준</span>
+          <span className="inline-flex items-center gap-3 px-3 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700 font-medium">
+            모든 프로젝트
+            <ChevronDown className="w-3 h-3 text-slate-500" />
+          </span>
+        </div>
+      </div>
     </div>
-  );
-};
+
+    {/* '새 키 만들기' 모달 팝업 영역 */}
+    <div className="p-3.5 sm:p-4 bg-slate-900/[0.04]">
+      <div className="max-w-md mx-auto bg-white rounded-2xl shadow-lg border border-slate-200/90 p-4 sm:p-5 space-y-3.5">
+        {/* 모달 타이틀 */}
+        <div className="flex items-center justify-between">
+          <span className="text-sm font-bold text-slate-900">새 키 만들기</span>
+          <X className="w-4 h-4 text-slate-500" />
+        </div>
+
+        {/* 키 이름 지정 */}
+        <div className="space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium text-slate-600">키 이름 지정</span>
+            <span className="text-[10px] text-slate-400">
+              구분하기 쉬운 이름 입력 (예: 업무용 API, 영어듣기용)
+            </span>
+          </div>
+          <div className="px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 font-medium">
+            업무용 API
+          </div>
+        </div>
+
+        {/* ② 가져온 프로젝트 선택 */}
+        <div className="space-y-1">
+          <span className="text-[11px] font-medium text-slate-600">가져온 프로젝트 선택</span>
+          <div className="relative">
+            <div className="px-3 py-2 rounded-lg border-2 border-dashed border-[#E6002D]/75 bg-[#F8FAFD] text-xs text-slate-800 font-semibold flex items-center justify-between gap-2">
+              <span className="truncate">
+                기본 프로젝트 선택 <span className="text-[10px] font-normal text-slate-500">(목록에 없으면 새 프로젝트 만들기)</span>
+              </span>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+            </div>
+            <span className="absolute -top-2.5 right-2 px-2 py-0.5 rounded-full bg-[#E6002D] text-white text-[9px] font-extrabold shadow-sm">
+              ② 프로젝트 확인·선택
+            </span>
+          </div>
+        </div>
+
+        {/* 하단 취소 / ③ 키 만들기 버튼 */}
+        <div className="flex items-center justify-end gap-3 pt-1">
+          <span className="text-xs font-semibold text-slate-700 px-2 py-1">취소</span>
+          <div className="relative">
+            <span className="inline-flex items-center gap-1 px-4 py-1.5 rounded-full bg-white border border-slate-300 text-xs font-bold text-slate-900 shadow-xs ring-2 ring-[#E6002D] ring-offset-2">
+              키 만들기
+              <MousePointerClick className="w-3.5 h-3.5 text-[#E6002D]" />
+            </span>
+            <span className="absolute -top-2.5 -right-2 px-1.5 py-0.5 rounded-full bg-[#E6002D] text-white text-[9px] font-extrabold shadow-sm">
+              ③ 클릭
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </BrowserScreenshotFrame>
+);
+
+/**
+ * 4단계 스크린샷: Google AI Studio 최신 한국어 UI 기준 — 생성된 API 키 복사하기
+ * [API 키 세부정보] 팝업에서 [키 복사] (또는 API 키 우측 복사 아이콘) 클릭
+ */
+export const Step4CopyKeyMockup: React.FC = () => (
+  <BrowserScreenshotFrame
+    url="https://aistudio.google.com/app/apikey"
+    tabTitle="API 키 세부정보 — Google AI Studio"
+    caption="방금 만든 키를 클릭하면 열리는 'API 키 세부정보' 창에서 우측 하단 [키 복사] 버튼(또는 API 키 줄 오른쪽 복사 아이콘)을 누른 뒤 마지막 5단계로 이동하세요!"
+  >
+    <div className="p-3.5 sm:p-4 bg-slate-900/[0.04]">
+      {/* 실제 'API 키 세부정보' 모달 재현 */}
+      <div className="max-w-md mx-auto bg-white rounded-2xl border border-slate-200 shadow-lg p-4 sm:p-5 space-y-3">
+        {/* 상단 제목 */}
+        <div className="flex items-center justify-between">
+          <span className="text-sm sm:text-base font-bold text-slate-900">
+            API 키 세부정보
+          </span>
+          <X className="w-4 h-4 text-slate-500" />
+        </div>
+
+        {/* 파란 안내 배너 */}
+        <div className="rounded-xl bg-[#E8F0FE] px-3 py-2.5 flex items-start gap-2">
+          <Lightbulb className="w-4 h-4 text-[#1967D2] shrink-0 mt-0.5" />
+          <div className="text-[11px] text-slate-800 leading-snug">
+            Gemini API에서 인증 키 사용에 대한 자세한 내용은{' '}
+            <span className="text-[#1967D2] font-semibold">API 키 문서</span>를 참고하세요.
+          </div>
+        </div>
+
+        {/* 세부정보 필드 목록 */}
+        <div className="space-y-2.5 pt-0.5">
+          {/* API 키 행 (복사 가능 강조) */}
+          <div className="relative rounded-xl bg-[#F8FAFD] border border-[#1A73E8]/35 px-2.5 py-2">
+            <div className="text-[10px] font-bold text-slate-800">API 키</div>
+            <div className="flex items-center justify-between gap-2 mt-0.5">
+              <span className="font-mono text-xs font-semibold text-slate-700 truncate">
+                AQ.Ab8RN6K9xM2pQ4rT8vW1yZ3bC6fH8QpL4v
+              </span>
+              <span
+                className="p-1 rounded-md bg-white border border-slate-200 text-slate-700 shrink-0"
+                title="이 아이콘을 눌러도 복사됩니다"
+              >
+                <Copy className="w-3.5 h-3.5" />
+              </span>
+            </div>
+          </div>
+
+          {/* 이름 / 프로젝트 이름 / 프로젝트 번호 (주의: 아래 항목이 아닌 위 API 키 복사!) */}
+          <div className="grid grid-cols-1 gap-2 px-1 opacity-75">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-[10px] font-semibold text-slate-800">이름</div>
+                <div className="text-[11px] text-slate-500">업무용 API</div>
+              </div>
+              <Copy className="w-3.5 h-3.5 text-slate-400" />
+            </div>
+
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-[10px] font-semibold text-slate-800">프로젝트 이름</div>
+                <div className="text-[11px] text-slate-500 font-mono">
+                  projects/123456789012
+                </div>
+              </div>
+              <Copy className="w-3.5 h-3.5 text-slate-400" />
+            </div>
+
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-[10px] font-semibold text-slate-800">프로젝트 번호</div>
+                <div className="text-[11px] text-slate-500 font-mono">123456789012</div>
+              </div>
+              <Copy className="w-3.5 h-3.5 text-slate-400" />
+            </div>
+          </div>
+        </div>
+
+        {/* 하단 액션 바: 키 삭제 | cURL 빠른 시작 복사 | [키 복사] */}
+        <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+          <span className="text-[11px] font-semibold text-slate-700">키 삭제</span>
+
+          <div className="flex items-center gap-2.5">
+            <span className="hidden sm:inline text-[11px] font-semibold text-slate-700">
+              cURL 빠른 시작 복사
+            </span>
+
+            {/* 키 복사 알약 버튼 */}
+            <div className="relative">
+              <span className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-white border border-slate-300 text-xs font-bold text-slate-900 shadow-xs ring-2 ring-[#E6002D] ring-offset-2">
+                키 복사
+                <MousePointerClick className="w-3.5 h-3.5 text-[#E6002D]" />
+              </span>
+              <span className="absolute -top-3 -right-2 px-1.5 py-0.5 rounded-full bg-[#E6002D] text-white text-[9px] font-extrabold shadow-sm">
+                복사!
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </BrowserScreenshotFrame>
+);

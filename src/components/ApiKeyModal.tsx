@@ -24,7 +24,8 @@ import {
 } from 'lucide-react';
 import {
   Step2GoogleStudioMockup,
-  Step3CreateAndCopyMockup,
+  Step3CreateKeyMockup,
+  Step4CopyKeyMockup,
 } from './ApiKeyTutorialMockups';
 import {
   GEMINI_MODEL_OPTIONS,
@@ -42,13 +43,14 @@ interface ApiKeyModalProps {
 }
 
 type ModalTab = 'tutorial' | 'settings';
-type TutorialStep = 1 | 2 | 3 | 4;
+type TutorialStep = 1 | 2 | 3 | 4 | 5;
 
 const TUTORIAL_STEPS: Array<{ step: TutorialStep; shortLabel: string; title: string }> = [
   { step: 1, shortLabel: '개념 이해', title: 'API 키가 무엇인가요?' },
   { step: 2, shortLabel: '구글 접속', title: 'Google AI Studio 접속 및 로그인' },
-  { step: 3, shortLabel: '키 발급·복사', title: 'API 키 만들고 복사하기' },
-  { step: 4, shortLabel: '입력·연결', title: '복사한 키 붙여넣기 및 연결 확인' },
+  { step: 3, shortLabel: '키 발급', title: 'API 키 새로 만들기' },
+  { step: 4, shortLabel: '키 복사', title: '생성된 API 키 복사하기' },
+  { step: 5, shortLabel: '입력·연결', title: '복사한 키 붙여넣기 및 연결 확인' },
 ];
 
 export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
@@ -380,7 +382,7 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
               </div>
               <p className="text-xs text-slate-500 mt-1">
                 {activeTab === 'tutorial'
-                  ? '처음이셔도 괜찮아요! 아래 4단계만 따라 하시면 1~2분 안에 무료 API 키를 연결할 수 있습니다.'
+                  ? '처음이셔도 괜찮아요! 아래 5단계만 따라 하시면 1~2분 안에 무료 API 키를 연결할 수 있습니다.'
                   : '입력한 키는 외부 서버로 전송되지 않으며 브라우저(IndexedDB·LocalStorage)에 영구 저장되어 창을 닫아도 유지됩니다. (시크릿 모드·종료 시 사이트 데이터 자동 삭제 설정 제외)'}
               </p>
             </div>
@@ -406,7 +408,7 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
               }`}
             >
               <BookOpen className="w-3.5 h-3.5 text-[#357DC7]" />
-              초보자 발급 튜토리얼 (4단계)
+              초보자 발급 튜토리얼 (5단계)
             </button>
             <button
               type="button"
@@ -427,8 +429,8 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
         <div className="px-5 sm:px-6 py-5 overflow-y-auto flex-1">
           {activeTab === 'tutorial' ? (
             <div className="space-y-5">
-              {/* 4단계 스텝퍼 */}
-              <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
+              {/* 5단계 스텝퍼 */}
+              <div className="grid grid-cols-5 gap-1 sm:gap-1.5">
                 {TUTORIAL_STEPS.map((item) => {
                   const isCurrent = tutorialStep === item.step;
                   const isCompleted = tutorialStep > item.step;
@@ -437,7 +439,7 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
                       key={item.step}
                       type="button"
                       onClick={() => setTutorialStep(item.step)}
-                      className={`flex items-center gap-1.5 px-2 sm:px-2.5 py-2 rounded-xl border text-left transition ${
+                      className={`flex items-center gap-1 px-1.5 sm:px-2 py-2 rounded-xl border text-left transition ${
                         isCurrent
                           ? 'bg-[#09396A] text-white border-[#09396A] shadow-xs'
                           : isCompleted
@@ -592,20 +594,20 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
                 </div>
               )}
 
-              {/* STEP 3: 키 만들기 & 복사하기 (실제 화면 스크린샷 형태 안내) */}
+              {/* STEP 3: 키 발급하기 */}
               {tutorialStep === 3 && (
                 <div className="space-y-4">
                   <div>
                     <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-[#EAF2FB] text-[#09396A]">
-                      3단계 · 클릭 2번으로 발급 완료
+                      3단계 · API 키 발급하기
                     </span>
                     <h3 className="text-sm sm:text-base font-extrabold text-[#09396A] mt-1.5">
-                      아래 실제 화면 순서대로 API 키를 만들고 복사하세요
+                      아래 화면 순서대로 새 API 키를 만들어 주세요
                     </h3>
                   </div>
 
-                  {/* 실제 Google AI Studio 라이트 테마 스크린샷 (화면 1: 생성 / 화면 2: 복사) */}
-                  <Step3CreateAndCopyMockup />
+                  {/* 실제 Google AI Studio 라이트 테마 스크린샷 (키 만들기) */}
+                  <Step3CreateKeyMockup />
 
                   {/* 단계별 요약 체크리스트 */}
                   <ol className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs text-slate-700">
@@ -616,15 +618,47 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
                       </div>
                     </li>
                     <li className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
-                      <div className="font-extrabold text-[#09396A] mb-0.5">②~③ 프로젝트 선택·생성</div>
+                      <div className="font-extrabold text-[#09396A] mb-0.5">② 이름·프로젝트 지정</div>
                       <div className="text-[11px] text-slate-600">
-                        프로젝트 선택(없으면 새로 생성) 후 <strong>[키 만들기]</strong> 클릭
+                        이름(예: <strong>업무용 API</strong>) 입력 및 프로젝트 선택
                       </div>
                     </li>
                     <li className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
-                      <div className="font-extrabold text-[#09396A] mb-0.5">④ 키 복사</div>
+                      <div className="font-extrabold text-[#09396A] mb-0.5">③ 키 만들기</div>
                       <div className="text-[11px] text-slate-600">
-                        세부정보 창 하단 <strong>[키 복사]</strong> 버튼 클릭
+                        하단 <strong>[키 만들기]</strong> 버튼 클릭
+                      </div>
+                    </li>
+                  </ol>
+                </div>
+              )}
+
+              {/* STEP 4: 생성된 API 키 복사하기 */}
+              {tutorialStep === 4 && (
+                <div className="space-y-4">
+                  <div>
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-[#EAF2FB] text-[#09396A]">
+                      4단계 · 생성된 API 키 복사하기
+                    </span>
+                    <h3 className="text-sm sm:text-base font-extrabold text-[#09396A] mt-1.5">
+                      방금 만든 키의 [키 복사] 버튼을 눌러 복사하세요
+                    </h3>
+                  </div>
+
+                  {/* 실제 Google AI Studio 라이트 테마 스크린샷 (키 복사) */}
+                  <Step4CopyKeyMockup />
+
+                  <ol className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-700">
+                    <li className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+                      <div className="font-extrabold text-[#09396A] mb-0.5">① API 키 세부정보 열기</div>
+                      <div className="text-[11px] text-slate-600">
+                        목록에서 방금 만든 키(<strong>업무용 API</strong>) 클릭
+                      </div>
+                    </li>
+                    <li className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+                      <div className="font-extrabold text-[#09396A] mb-0.5">② [키 복사] 클릭</div>
+                      <div className="text-[11px] text-slate-600">
+                        프로젝트 번호가 아닌 <strong>[키 복사]</strong> 버튼 클릭
                       </div>
                     </li>
                   </ol>
@@ -638,12 +672,12 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
                 </div>
               )}
 
-              {/* STEP 4: 붙여넣기 & 연결 테스트 & 저장 */}
-              {tutorialStep === 4 && (
+              {/* STEP 5: 붙여넣기 & 연결 테스트 & 저장 */}
+              {tutorialStep === 5 && (
                 <div className="space-y-4">
                   <div className="p-3.5 rounded-xl bg-[#EAF2FB]/70 border border-[#357DC7]/25">
                     <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-white text-[#09396A] border border-[#357DC7]/25">
-                      마지막 4단계 · 거의 다 끝났어요!
+                      마지막 5단계 · 거의 다 끝났어요!
                     </span>
                     <h3 className="text-sm sm:text-base font-extrabold text-[#09396A] mt-1.5">
                       복사한 API 키를 아래에 붙여넣고 저장하세요
@@ -718,13 +752,13 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
                 >
                   닫기
                 </button>
-                {tutorialStep < 4 ? (
+                {tutorialStep < 5 ? (
                   <button
                     type="button"
                     onClick={() => setTutorialStep((s) => (s + 1) as TutorialStep)}
                     className="inline-flex items-center gap-1 px-4 sm:px-5 py-2 rounded-xl text-xs sm:text-sm font-extrabold text-white bg-[#09396A] hover:bg-[#0c4b8a] shadow-xs transition"
                   >
-                    다음 단계 ({tutorialStep + 1}/4)
+                    다음 단계 ({tutorialStep + 1}/5)
                     <ChevronRight className="w-4 h-4" />
                   </button>
                 ) : (
