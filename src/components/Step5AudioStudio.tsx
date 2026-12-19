@@ -32,6 +32,11 @@ import {
   Radio,
   Pencil,
   X,
+  Copy,
+  ClipboardPaste,
+  Undo2,
+  SkipBack,
+  MousePointerClick,
 } from 'lucide-react';
 import {
   GenerationParams,
@@ -91,10 +96,23 @@ interface Step5AudioStudioProps {
   audioOnlyMode?: boolean;
 }
 
+type TimelineClipKind =
+  | 'item'
+  | 'intro'
+  | 'outro'
+  | 'upload'
+  | 'chime'
+  | 'chime_custom'
+  | 'intro_part'
+  | 'copy';
+
 interface CustomStudioClip {
   id: string;
-  kind: 'intro' | 'outro' | 'upload';
+  kind: 'intro' | 'outro' | 'upload' | 'chime_custom' | 'copy';
   title: string;
+  badgeLabel?: string;
+  scriptText?: string;
+  includeChime?: boolean;
   audioBlob: Blob;
   audioUrl: string;
 }
@@ -105,6 +123,26 @@ interface ClipEditState {
   gain: number;
   repeatCount: 1 | 2;
   repeatGapSec: number;
+}
+
+interface CopiedStudioClip {
+  sourceLabel: string;
+  sourceSubLabel: string;
+  sourceKind: TimelineClipKind;
+  audioBlob: Blob;
+  editState: ClipEditState;
+  gapAfterSec: number;
+}
+
+interface StudioSnapshot {
+  label: string;
+  timelineOrder: string[];
+  customClips: CustomStudioClip[];
+  hiddenPartIds: string[];
+  gapByClipId: Record<string, number>;
+  editByClipId: Record<string, ClipEditState>;
+  gapEndCue: 'none' | 'beep' | 'chime';
+  selectedClipId: string | null;
 }
 
 const DEFAULT_EDIT_STATE: ClipEditState = {
@@ -148,14 +186,30 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
     itemId: string;
     draftPrompt: string;
   } | null>(null);
+  const [broadcastModalState, setBroadcastModalState] = useState<{
+    kind: 'intro' | 'outro';
+    editingClipId?: string;
+    draftScript: string;
+    includeChime: boolean;
+    busy: boolean;
+  } | null>(null);
   const [synthesizedPromptById, setSynthesizedPromptById] = useState<
     Record<string, string>
   >({});
 
   const cancelBatchRef = useRef(false);
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
+  const createdCustomUrlsRef = useRef<string[]>([]);
+  const noticeTimerRef = useRef<number | null>(null);
+  const lastSliderUndoAtRef = useRef<number>(0);
 
-  // 타임라인 순서, 커스텀 클립(인트로/아웃트로/외부음원), 분리 파트 숨김, 대기 간격, 편집 상태
+  const registerObjectUrl = (blob: Blob): string => {
+    const url = URL.createObjectURL(blob);
+    createdCustomUrlsRef.current.push(url);
+    return url;
+  };
+
+  // 타임라인 순서, 커스텀 클립(인트로/아웃트로/외부음원/차임벨/복사본), 분리 파트 숨김, 대기 간격, 편집 상태
   const [customClips, setCustomClips] = useState<CustomStudioClip[]>([]);
   const [hiddenPartIds, setHiddenPartIds] = useState<Set<string>>(() => new Set());
   const [timelineOrder, setTimelineOrder] = useState<string[]>(() =>
@@ -166,6 +220,23 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
   const [gapEndCue, setGapEndCue] = useState<'none' | 'beep' | 'chime'>('none');
   const [pxPerSec, setPxPerSec] = useState<number>(8);
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
+  const [undoStack, setUndoStack] = useState<StudioSnapshot[]>([]);
+  const [copiedClip, setCopiedClip] = useState<CopiedStudioClip | null>(null);
+  const [studioNotice, setStudioNotice] = useState<string>('');
+
+  const showStudioNotice = (msg: string, ms = 2800) => {
+    if (noticeTimerRef.current) {
+      window.clearTimeout(noticeTimerRef.current);
+      noticeTimerRef.current = null;
+    }
+    setStudioNotice(msg);
+    if (ms > 0) {
+      noticeTimerRef.current = window.setTimeout(() => {
+        setStudioNotice((prev) => (prev === msg ? '' : prev));
+        noticeTimerRef.current = null;
+      }, ms);
+    }
+  };
 
   // 드래그 앤 드롭 상태
   const [draggedClipId, setDraggedClipId] = useState<string | null>(null);
@@ -190,6 +261,15 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
   const playbackStartWallRef = useRef<number>(0);
   const playbackOffsetRef = useRef<number>(0);
   const playbackTotalRef = useRef<number>(0);
+  const isPlayingRef = useRef<boolean>(false);
+  const playheadSecRef = useRef<number>(0);
+  const playbackSessionIdRef = useRef<number>(0);
+
+  const updatePlayhead = (sec: number) => {
+    const safe = Math.max(0, sec);
+    playheadSecRef.current = safe;
+    setPlayheadSec(safe);
+  };
   const [kokoroCacheInfo, setKokoroCacheInfo] = useState<KokoroCacheInfo | null>(null);
   const [clearingKokoroCache, setClearingKokoroCache] = useState(false);
 
@@ -336,13 +416,25 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
     };
   }, [items, partClipMap, customClips]);
 
-  // 언마운트 시 재생 및 URL 정리
+  // 언마운트 시 재생 및 커스텀 Object URL 정리
   useEffect(() => {
     return () => {
+      playbackSessionIdRef.current++;
       if (playbackRafRef.current) cancelAnimationFrame(playbackRafRef.current);
       if (playbackCtxRef.current) {
         playbackCtxRef.current.close().catch(() => {});
       }
+      if (noticeTimerRef.current) {
+        window.clearTimeout(noticeTimerRef.current);
+      }
+      createdCustomUrlsRef.current.forEach((url) => {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {
+          // ignore revoke errors
+        }
+      });
+      createdCustomUrlsRef.current = [];
     };
   }, []);
 
@@ -358,10 +450,60 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
     return map;
   }, [customClips]);
 
+  const pushUndoSnapshot = (label: string, coalesceSlider = false) => {
+    if (coalesceSlider) {
+      const now = Date.now();
+      if (now - lastSliderUndoAtRef.current < 600) {
+        return;
+      }
+      lastSliderUndoAtRef.current = now;
+    }
+    const copiedEdits: Record<string, ClipEditState> = {};
+    Object.entries(editByClipId).forEach(([k, v]) => {
+      copiedEdits[k] = { ...v };
+    });
+    const snapshot: StudioSnapshot = {
+      label,
+      timelineOrder: [...timelineOrder],
+      customClips: [...customClips],
+      hiddenPartIds: Array.from(hiddenPartIds),
+      gapByClipId: { ...gapByClipId },
+      editByClipId: copiedEdits,
+      gapEndCue,
+      selectedClipId,
+    };
+    setUndoStack((prev) => [...prev.slice(-39), snapshot]);
+  };
+
+  const handleUndo = () => {
+    if (undoStack.length === 0) {
+      showStudioNotice('되돌릴 작업이 없습니다.');
+      return;
+    }
+    const snap = undoStack[undoStack.length - 1];
+    setUndoStack((prev) => prev.slice(0, -1));
+    stopTimelinePlayback();
+    setCustomClips(snap.customClips);
+    setHiddenPartIds(new Set(snap.hiddenPartIds));
+    setTimelineOrder(snap.timelineOrder);
+    setGapByClipId(snap.gapByClipId);
+    setEditByClipId(snap.editByClipId);
+    setGapEndCue(snap.gapEndCue);
+    setSelectedClipId(snap.selectedClipId);
+    onSetCombinedAudio(null);
+    showStudioNotice(`↩ 되돌림: ${snap.label}`);
+  };
+
   const getEditState = (clipId: string): ClipEditState =>
     editByClipId[clipId] ?? DEFAULT_EDIT_STATE;
 
-  const updateEditState = (clipId: string, patch: Partial<ClipEditState>) => {
+  const updateEditState = (
+    clipId: string,
+    patch: Partial<ClipEditState>,
+    undoLabel = '클립 편집',
+    coalesceSlider = false
+  ) => {
+    pushUndoSnapshot(undoLabel, coalesceSlider);
     setEditByClipId((prev) => ({
       ...prev,
       [clipId]: { ...(prev[clipId] ?? DEFAULT_EDIT_STATE), ...patch },
@@ -382,7 +524,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
     let cursorSec = 0;
     const nodes: Array<{
       id: string;
-      kind: 'item' | 'intro' | 'outro' | 'upload' | 'chime' | 'intro_part';
+      kind: TimelineClipKind;
       label: string;
       subLabel: string;
       item?: ListeningItem;
@@ -421,7 +563,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
         ? metrics.durationSec
         : item
         ? estimateDurationSec(item.transcript, ttsConfig.speed)
-        : part?.kind === 'chime'
+        : part?.kind === 'chime' || custom?.kind === 'chime_custom'
         ? 1.6
         : 4;
 
@@ -468,11 +610,16 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
           ? `#${item.itemNo} 지문`
           : part
           ? part.label
-          : custom!.kind === 'intro'
-          ? 'INTRO'
-          : custom!.kind === 'outro'
-          ? 'OUTRO'
-          : '외부',
+          : custom!.badgeLabel ||
+            (custom!.kind === 'intro'
+              ? 'INTRO'
+              : custom!.kind === 'outro'
+              ? 'OUTRO'
+              : custom!.kind === 'chime_custom'
+              ? '차임벨'
+              : custom!.kind === 'copy'
+              ? '복사본'
+              : '외부'),
         subLabel: item ? item.skill : part ? part.subLabel : custom!.title,
         item,
         customClip: custom,
@@ -496,7 +643,11 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
         isActualDuration: Boolean(metrics),
         peaks: displayPeaks,
         clipWidthPx: Math.max(
-          part?.kind === 'chime' ? 124 : part?.kind === 'intro_part' ? 136 : 132,
+          part?.kind === 'chime' || custom?.kind === 'chime_custom'
+            ? 124
+            : part?.kind === 'intro_part'
+            ? 136
+            : 132,
           Math.round(effectiveDurationSec * pxPerSec)
         ),
         gapWidthPx: isLast ? 0 : Math.max(46, Math.round(gapAfterSec * pxPerSec)),
@@ -560,6 +711,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
     ttsConfig.engine === 'gemini' ? ttsConfig.geminiVoices : ttsConfig.browserVoices;
 
   const stopTimelinePlayback = () => {
+    playbackSessionIdRef.current++;
     if (playbackRafRef.current) {
       cancelAnimationFrame(playbackRafRef.current);
       playbackRafRef.current = null;
@@ -568,6 +720,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
       playbackCtxRef.current.close().catch(() => {});
       playbackCtxRef.current = null;
     }
+    isPlayingRef.current = false;
     setIsPlayingTimeline(false);
   };
 
@@ -589,25 +742,170 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
     return timelineLayout.totalSec;
   };
 
-  // 스페이스바 재생/정지 및 컨텍스트 메뉴 닫기 단축키
-  const spaceStateRef = useRef({
-    isPlaying: false,
-    playheadSec: 0,
-    nodes: timelineLayout.nodes,
+  // 클립 복사 (Ctrl+C)
+  const handleCopyClip = (nodeId?: string) => {
+    const targetId = nodeId ?? selectedClipId;
+    const node = targetId
+      ? timelineLayout.nodes.find((n) => n.id === targetId)
+      : undefined;
+    if (!node || !node.audioBlob) {
+      showStudioNotice('복사할 생성된 음원 클립을 먼저 선택해 주세요.');
+      return;
+    }
+    setCopiedClip({
+      sourceLabel: node.label,
+      sourceSubLabel: node.subLabel,
+      sourceKind: node.kind,
+      audioBlob: node.audioBlob,
+      editState: { ...getEditState(node.id) },
+      gapAfterSec: getGapAfter(node.id),
+    });
+    showStudioNotice(`복사됨: ${node.label} (Ctrl+V로 원하는 위치에 붙여넣기)`);
+  };
+
+  // 클립 붙여넣기 (Ctrl+V)
+  const handlePasteClip = (afterNodeId?: string) => {
+    if (!copiedClip) {
+      showStudioNotice('먼저 복사(Ctrl+C)할 음원 클립을 선택해 주세요.');
+      return;
+    }
+    pushUndoSnapshot('클립 붙여넣기');
+    const isChimeCopy =
+      copiedClip.sourceKind === 'chime' || copiedClip.sourceKind === 'chime_custom';
+    const newId = `custom-copy-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+    const badgeLabel = isChimeCopy ? '차임벨' : `${copiedClip.sourceLabel} 복사`;
+    const newClip: CustomStudioClip = {
+      id: newId,
+      kind: isChimeCopy ? 'chime_custom' : 'copy',
+      badgeLabel,
+      title: isChimeCopy
+        ? `${copiedClip.sourceSubLabel} (복사)`
+        : `${copiedClip.sourceSubLabel} (복사)`,
+      audioBlob: copiedClip.audioBlob,
+      audioUrl: registerObjectUrl(copiedClip.audioBlob),
+    };
+
+    const anchorId = afterNodeId ?? selectedClipId;
+    setCustomClips((prev) => [...prev, newClip]);
+    setTimelineOrder((prev) => {
+      const idx = anchorId ? prev.indexOf(anchorId) : -1;
+      if (idx >= 0) {
+        const next = [...prev];
+        next.splice(idx + 1, 0, newId);
+        return next;
+      }
+      return [...prev, newId];
+    });
+    setEditByClipId((prev) => ({
+      ...prev,
+      [newId]: { ...copiedClip.editState },
+    }));
+    setGapByClipId((prev) => ({
+      ...prev,
+      [newId]: copiedClip.gapAfterSec,
+    }));
+    setSelectedClipId(newId);
+    onSetCombinedAudio(null);
+    showStudioNotice(`붙여넣기 완료: ${badgeLabel} (Ctrl+Z로 취소 가능)`);
+  };
+
+  // 차임벨 앞/뒤 삽입 (실행 취소·복사·드래그 완전 지원)
+  const handleInsertChimeRelative = (
+    anchorNodeId: string | null,
+    position: 'before' | 'after'
+  ) => {
+    pushUndoSnapshot(position === 'before' ? '차임벨 앞 삽입' : '차임벨 뒤 삽입');
+    const chimeBlob = createStandaloneChimeBlob();
+    const url = registerObjectUrl(chimeBlob);
+    const id = `custom-chime-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+    const clip: CustomStudioClip = {
+      id,
+      kind: 'chime_custom',
+      badgeLabel: '차임벨',
+      title: position === 'before' ? '앞 차임벨' : '뒤 차임벨',
+      audioBlob: chimeBlob,
+      audioUrl: url,
+    };
+
+    const prevAnchorGap =
+      position === 'after' && anchorNodeId ? getGapAfter(anchorNodeId) : 1;
+
+    setCustomClips((prev) => [...prev, clip]);
+    setTimelineOrder((prev) => {
+      const idx = anchorNodeId ? prev.indexOf(anchorNodeId) : -1;
+      if (idx >= 0) {
+        const next = [...prev];
+        next.splice(position === 'before' ? idx : idx + 1, 0, id);
+        return next;
+      }
+      return [...prev, id];
+    });
+    setGapByClipId((prev) => {
+      if (position === 'before') {
+        return { ...prev, [id]: 0 };
+      }
+      if (anchorNodeId) {
+        return {
+          ...prev,
+          [anchorNodeId]: 1,
+          [id]: prevAnchorGap,
+        };
+      }
+      return { ...prev, [id]: 1 };
+    });
+    setSelectedClipId(id);
+    onSetCombinedAudio(null);
+    showStudioNotice(
+      position === 'before'
+        ? '차임벨을 클립 앞에 삽입했습니다.'
+        : '차임벨을 클립 뒤에 삽입했습니다.'
+    );
+  };
+
+  // 스페이스바 / Ctrl+C / Ctrl+V / Ctrl+Z 통합 단축키 (최신 클로저 보장)
+  const handleToggleTimelinePlayback = () => {
+    if (isPlayingRef.current) {
+      stopTimelinePlayback();
+      return;
+    }
+    const total = timelineLayout.totalSec;
+    const startAt = playheadSecRef.current >= total - 0.08 ? 0 : playheadSecRef.current;
+    void handlePlayNodes(timelineLayout.nodes, startAt, false);
+  };
+
+  const shortcutsRef = useRef({
+    togglePlay: () => {},
+    copyClip: () => {},
+    pasteClip: () => {},
+    undo: () => {},
+    hasModalOpen: false,
+    closeOverlays: () => {},
   });
-  spaceStateRef.current = {
-    isPlaying: isPlayingTimeline,
-    playheadSec,
-    nodes: timelineLayout.nodes,
+  shortcutsRef.current = {
+    togglePlay: handleToggleTimelinePlayback,
+    copyClip: () => handleCopyClip(),
+    pasteClip: () => handlePasteClip(),
+    undo: handleUndo,
+    hasModalOpen: Boolean(introModalState || broadcastModalState),
+    closeOverlays: () => {
+      setContextMenu(null);
+      if (broadcastModalState && !broadcastModalState.busy) {
+        setBroadcastModalState(null);
+      }
+      if (introModalState && !synthesizingId) {
+        setIntroModalState(null);
+      }
+    },
   };
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'Escape') {
-        setContextMenu(null);
+        shortcutsRef.current.closeOverlays();
         return;
       }
-      if (e.code !== 'Space') return;
+      if (shortcutsRef.current.hasModalOpen) return;
+
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -618,11 +916,35 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
       ) {
         return;
       }
-      e.preventDefault();
-      if (spaceStateRef.current.isPlaying) {
-        stopTimelinePlayback();
-      } else {
-        handlePlayNodes(spaceStateRef.current.nodes, spaceStateRef.current.playheadSec, false);
+
+      if (e.code === 'Space' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        if (e.repeat) return;
+        if (document.activeElement instanceof HTMLButtonElement) {
+          document.activeElement.blur();
+        }
+        shortcutsRef.current.togglePlay();
+        return;
+      }
+
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && !e.altKey && !e.shiftKey && (e.code === 'KeyZ' || e.key.toLowerCase() === 'z')) {
+        e.preventDefault();
+        shortcutsRef.current.undo();
+        return;
+      }
+
+      if (mod && !e.altKey && (e.code === 'KeyC' || e.key.toLowerCase() === 'c')) {
+        const selectedText = window.getSelection?.()?.toString();
+        if (selectedText) return;
+        e.preventDefault();
+        shortcutsRef.current.copyClip();
+        return;
+      }
+
+      if (mod && !e.altKey && (e.code === 'KeyV' || e.key.toLowerCase() === 'v')) {
+        e.preventDefault();
+        shortcutsRef.current.pasteClip();
       }
     };
 
@@ -634,20 +956,6 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
       window.removeEventListener('click', closeMenu);
     };
   }, []);
-
-  // 우클릭 컨텍스트 메뉴용: 특정 문항 앞에 차임벨 즉시 삽입
-  const handleInsertChimeForItem = (item: ListeningItem) => {
-    const chimeBlob = createStandaloneChimeBlob();
-    setHiddenPartIds((prev) => {
-      const next = new Set(prev);
-      next.delete(`${item.id}::chime`);
-      return next;
-    });
-    onUpdateItemAudio(item.id, {
-      audioChimeBlob: chimeBlob,
-    });
-    onSetCombinedAudio(null);
-  };
 
   // 특정 문항의 문항번호·발문 안내 음성 생성 또는 교체 (발문이 비어 있으면 입력 모달을 열어 직접 입력 유도)
   const handleInsertIntroForItem = async (
@@ -725,16 +1033,12 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
     }
   };
 
-  // 타임라인 전체 또는 특정 클립만 Web Audio API로 정밀 미리듣기 (Trim + Gain + Repeat + Cue 반영)
+  // 타임라인 전체 또는 특정 클립만 Web Audio API로 정밀 미리듣기 (항상 재생 시작; 토글은 handleToggleTimelinePlayback 담당)
   const handlePlayNodes = async (
     nodesToPlay: typeof timelineLayout.nodes,
     startFromSec = 0,
     isSingleClipPreview = false
   ) => {
-    if (isPlayingTimeline) {
-      stopTimelinePlayback();
-      return;
-    }
     const readyNodes = nodesToPlay.filter((n) => n.audioBlob);
     if (readyNodes.length === 0) {
       setErrorMessage('미리 듣기 전에 먼저 음원을 생성하거나 추가해 주세요.');
@@ -744,18 +1048,66 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
     setErrorMessage('');
     stopTimelinePlayback();
 
-    const ctx = new AudioContext();
-    playbackCtxRef.current = ctx;
-
+    const sessionId = ++playbackSessionIdRef.current;
     const totalSec = isSingleClipPreview
       ? readyNodes[0].effectiveDurationSec
-      : timelineLayout.totalSec;
+      : nodesToPlay[nodesToPlay.length - 1]?.gapEndSec ?? 0;
+    const effectiveStart = isSingleClipPreview
+      ? 0
+      : startFromSec >= totalSec - 0.08
+      ? 0
+      : Math.max(0, startFromSec);
+
+    const ctx = new AudioContext();
+    playbackCtxRef.current = ctx;
     playbackTotalRef.current = totalSec;
+    playbackOffsetRef.current = effectiveStart;
+    isPlayingRef.current = true;
+    setIsPlayingTimeline(true);
+    updatePlayhead(isSingleClipPreview ? readyNodes[0].startSec : effectiveStart);
 
     try {
-      let scheduledCount = 0;
-      const baseAudioTime = ctx.currentTime + 0.08;
+      const decodedEntries: Array<{
+        node: (typeof nodesToPlay)[number];
+        decoded: AudioBuffer;
+      }> = [];
 
+      for (let idx = 0; idx < nodesToPlay.length; idx++) {
+        const node = nodesToPlay[idx];
+        if (!node.audioBlob) continue;
+        const relEnd = isSingleClipPreview
+          ? node.effectiveDurationSec
+          : node.endSec - effectiveStart;
+        if (relEnd <= 0) continue;
+
+        const arrBuf = await node.audioBlob.arrayBuffer();
+        if (sessionId !== playbackSessionIdRef.current) {
+          ctx.close().catch(() => {});
+          return;
+        }
+        const decoded = await ctx.decodeAudioData(arrBuf.slice(0));
+        if (sessionId !== playbackSessionIdRef.current) {
+          ctx.close().catch(() => {});
+          return;
+        }
+        decodedEntries.push({ node, decoded });
+      }
+
+      if (decodedEntries.length === 0) {
+        if (sessionId === playbackSessionIdRef.current) {
+          stopTimelinePlayback();
+        }
+        return;
+      }
+
+      await ctx.resume().catch(() => {});
+      if (sessionId !== playbackSessionIdRef.current) {
+        ctx.close().catch(() => {});
+        return;
+      }
+
+      // 디코딩 완료 직후 시점을 기준으로 스케줄링해 앞부분 잘림 및 커서 오차 방지
+      const baseAudioTime = ctx.currentTime + 0.05;
       const scheduleBufferSlice = (
         decoded: AudioBuffer,
         whenSec: number,
@@ -772,18 +1124,8 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
         src.start(baseAudioTime + whenSec, trimStart, trimDur);
       };
 
-      for (let idx = 0; idx < nodesToPlay.length; idx++) {
-        const node = nodesToPlay[idx];
-        if (!node.audioBlob) continue;
-        const relStart = isSingleClipPreview ? 0 : node.startSec - startFromSec;
-        const relEnd = isSingleClipPreview
-          ? node.effectiveDurationSec
-          : node.endSec - startFromSec;
-        if (relEnd <= 0) continue;
-
-        const arrBuf = await node.audioBlob.arrayBuffer();
-        const decoded = await ctx.decodeAudioData(arrBuf.slice(0));
-
+      for (const { node, decoded } of decodedEntries) {
+        const relStart = isSingleClipPreview ? 0 : node.startSec - effectiveStart;
         if (relStart >= 0) {
           scheduleBufferSlice(
             decoded,
@@ -802,7 +1144,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
             );
           }
         } else {
-          // 중간 지점부터 시작
+          // 중간 지점부터 이어서 재생
           const intoClip = -relStart;
           if (intoClip < node.trimmedDurationSec) {
             scheduleBufferSlice(
@@ -846,7 +1188,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
 
         // 대기 종료 알림음 스케줄링
         if (!isSingleClipPreview && gapEndCue !== 'none' && node.gapAfterSec >= 2.5) {
-          const cueWhen = node.gapEndSec - 1.5 - startFromSec;
+          const cueWhen = node.gapEndSec - 1.5 - effectiveStart;
           if (cueWhen >= 0) {
             const cuePcm = createGapCuePcm(ctx.sampleRate, gapEndCue);
             const cueBuf = ctx.createBuffer(1, cuePcm.length, ctx.sampleRate);
@@ -857,55 +1199,86 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
             cueSrc.start(baseAudioTime + cueWhen);
           }
         }
-
-        scheduledCount++;
       }
 
-      if (scheduledCount === 0) {
-        await ctx.close().catch(() => {});
-        return;
-      }
-
-      playbackOffsetRef.current = isSingleClipPreview ? 0 : startFromSec;
       playbackStartWallRef.current = performance.now();
-      setPlayheadSec(isSingleClipPreview ? nodesToPlay[0].startSec : startFromSec);
-      setIsPlayingTimeline(true);
 
       const tick = () => {
+        if (sessionId !== playbackSessionIdRef.current) return;
         const elapsed = (performance.now() - playbackStartWallRef.current) / 1000;
         const pos = playbackOffsetRef.current + elapsed;
         if (pos >= playbackTotalRef.current) {
-          setPlayheadSec(0);
+          updatePlayhead(0);
           stopTimelinePlayback();
           return;
         }
-        setPlayheadSec(isSingleClipPreview ? nodesToPlay[0].startSec + pos : pos);
+        updatePlayhead(isSingleClipPreview ? readyNodes[0].startSec + pos : pos);
         playbackRafRef.current = requestAnimationFrame(tick);
       };
       playbackRafRef.current = requestAnimationFrame(tick);
     } catch (err) {
-      stopTimelinePlayback();
-      setErrorMessage(
-        err instanceof Error ? err.message : '타임라인 재생 중 오류가 발생했습니다.'
-      );
+      if (sessionId === playbackSessionIdRef.current) {
+        stopTimelinePlayback();
+        setErrorMessage(
+          err instanceof Error ? err.message : '타임라인 재생 중 오류가 발생했습니다.'
+        );
+      }
     }
   };
 
-  // 시험 시작 안내(Intro) / 종료 안내(Outro) 트랙 추가
-  const handleAddBroadcastClip = async (kind: 'intro' | 'outro') => {
-    const existing = customClips.find((c) => c.kind === kind);
-    if (existing) {
-      setSelectedClipId(existing.id);
+  const getDefaultBroadcastScript = (kind: 'intro' | 'outro'): string =>
+    kind === 'intro'
+      ? `지금부터 ${params.assessmentTitle || '영어듣기 평가'}를 시작합니다. 안내 방송이 끝난 후 1번 문항이 시작됩니다.`
+      : `이상으로 ${params.assessmentTitle || '영어듣기 평가'}를 모두 마치겠습니다. 수고하셨습니다.`;
+
+  // 시험 시작 안내(Intro) / 종료 안내(Outro) 커스텀 편집 모달 열기
+  const openBroadcastModal = (kind: 'intro' | 'outro', editingClip?: CustomStudioClip) => {
+    const existing = editingClip ?? customClips.find((c) => c.kind === kind);
+    setBroadcastModalState({
+      kind,
+      editingClipId: existing?.id,
+      draftScript: existing?.scriptText || getDefaultBroadcastScript(kind),
+      includeChime: existing?.includeChime ?? (kind === 'intro'),
+      busy: false,
+    });
+  };
+
+  // 모달에서 입력한 커스텀 멘트로 시작/종료 안내 방송 음성 생성 또는 교체
+  const handleGenerateBroadcastFromModal = async (chimeOnly = false) => {
+    if (!broadcastModalState) return;
+    const { kind, editingClipId, includeChime } = broadcastModalState;
+    const script = broadcastModalState.draftScript.trim();
+
+    if (!chimeOnly && !script) {
+      setErrorMessage('안내 방송 멘트를 입력해 주세요.');
+      return;
+    }
+
+    const hasKorean = /[가-힣]/.test(script);
+    const hasEnglish = /[A-Za-z]/.test(script);
+
+    if (!chimeOnly && hasKorean && !apiKey.trim()) {
+      setErrorMessage(
+        '한국어 안내 방송 음성을 생성하려면 상단 [API 키 설정]에 Gemini API 키를 입력해 주세요. (또는 아래 [차임벨만 추가]를 선택할 수 있습니다)'
+      );
+      return;
+    }
+    if (!chimeOnly && !hasKorean && !hasEnglish) {
+      setErrorMessage('읽을 한국어 또는 영어 문장을 입력해 주세요.');
       return;
     }
 
     setErrorMessage('');
-    let blob: Blob;
+    setBroadcastModalState((prev) => (prev ? { ...prev, busy: true } : null));
     const title = kind === 'intro' ? '시험 시작 안내 방송' : '시험 종료 안내 방송';
+    let blob: Blob;
 
-    if (ttsConfig.engine === 'gemini' && apiKey.trim()) {
-      setProgressText(`${title} 원어민/안내 음성 생성 중...`);
-      try {
+    try {
+      if (chimeOnly) {
+        blob = createStandaloneChimeBlob();
+      } else {
+        setProgressText(`${title} 음성 생성 중...`);
+        const engineToUse: TtsEngineType = apiKey.trim() ? 'gemini' : 'browser';
         const dummyItem: ListeningItem = {
           id: `broadcast-${kind}`,
           itemNo: kind === 'intro' ? 0 : 99,
@@ -930,10 +1303,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
           taskDescription: '',
           materialType: '',
           source: '',
-          transcript:
-            kind === 'intro'
-              ? `N: 지금부터 ${params.assessmentTitle || '영어듣기 평가'}를 시작합니다. 안내 방송이 끝난 후 1번 문항이 시작됩니다.`
-              : `N: 이상으로 ${params.assessmentTitle || '영어듣기 평가'}를 모두 마치겠습니다. 수고하셨습니다.`,
+          transcript: `N: ${script}`,
           koreanTranslation: '',
           questionPrompt: '',
           stimulusTitle: '',
@@ -948,37 +1318,84 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
         };
         const res = await synthesizeItemMp3(
           dummyItem,
-          { ...ttsConfig, includeKoreanIntro: false, includeChime: kind === 'intro' },
-          apiKey
+          {
+            ...ttsConfig,
+            engine: engineToUse,
+            includeKoreanIntro: false,
+            includeChime,
+          },
+          apiKey,
+          (msg) => setProgressText(msg)
         );
         blob = res.blob;
-      } catch {
-        blob = createStandaloneChimeBlob();
-      } finally {
-        setProgressText('');
       }
-    } else {
-      blob = createStandaloneChimeBlob();
+
+      pushUndoSnapshot(
+        editingClipId
+          ? kind === 'intro'
+            ? '시작 안내 수정'
+            : '종료 안내 수정'
+          : kind === 'intro'
+          ? '시작 안내 추가'
+          : '종료 안내 추가'
+      );
+
+      const url = registerObjectUrl(blob);
+      const nextTitle = chimeOnly
+        ? kind === 'intro'
+          ? '시작 안내(차임벨)'
+          : '종료 안내(차임벨)'
+        : title;
+
+      if (editingClipId) {
+        delete decodedBlobRef.current[editingClipId];
+        setCustomClips((prev) =>
+          prev.map((c) =>
+            c.id === editingClipId
+              ? {
+                  ...c,
+                  title: nextTitle,
+                  scriptText: chimeOnly ? c.scriptText : script,
+                  includeChime,
+                  audioBlob: blob,
+                  audioUrl: url,
+                }
+              : c
+          )
+        );
+        setSelectedClipId(editingClipId);
+        showStudioNotice(`${title}을 수정된 멘트로 교체했습니다.`);
+      } else {
+        const id = `custom-${kind}-${Date.now()}`;
+        const clip: CustomStudioClip = {
+          id,
+          kind,
+          title: nextTitle,
+          scriptText: chimeOnly ? undefined : script,
+          includeChime,
+          audioBlob: blob,
+          audioUrl: url,
+        };
+        setCustomClips((prev) => [...prev, clip]);
+        setTimelineOrder((prev) => (kind === 'intro' ? [id, ...prev] : [...prev, id]));
+        setGapByClipId((prev) => ({
+          ...prev,
+          [id]: kind === 'intro' ? 3 : 0,
+        }));
+        setSelectedClipId(id);
+        showStudioNotice(`${title}을 타임라인에 추가했습니다.`);
+      }
+
+      onSetCombinedAudio(null);
+      setBroadcastModalState(null);
+    } catch (err) {
+      setBroadcastModalState((prev) => (prev ? { ...prev, busy: false } : null));
+      setErrorMessage(
+        err instanceof Error ? err.message : `${title} 음성 생성 중 오류가 발생했습니다.`
+      );
+    } finally {
+      setProgressText('');
     }
-
-    const id = `custom-${kind}-${Date.now()}`;
-    const url = URL.createObjectURL(blob);
-    const clip: CustomStudioClip = {
-      id,
-      kind,
-      title: kind === 'intro' ? '시작 안내(차임벨)' : '종료 안내(차임벨)',
-      audioBlob: blob,
-      audioUrl: url,
-    };
-
-    setCustomClips((prev) => [...prev, clip]);
-    setTimelineOrder((prev) => (kind === 'intro' ? [id, ...prev] : [...prev, id]));
-    setGapByClipId((prev) => ({
-      ...prev,
-      [id]: kind === 'intro' ? 3 : 0,
-    }));
-    setSelectedClipId(id);
-    onSetCombinedAudio(null);
   };
 
   // 외부 오디오 파일(MP3/WAV) 업로드 추가
@@ -987,8 +1404,9 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
     e.target.value = '';
     if (!file) return;
 
+    pushUndoSnapshot('외부 음원 추가');
     const id = `custom-upload-${Date.now()}`;
-    const url = URL.createObjectURL(file);
+    const url = registerObjectUrl(file);
     const cleanName = file.name.replace(/\.[^.]+$/, '');
     const clip: CustomStudioClip = {
       id,
@@ -1002,9 +1420,11 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
     setTimelineOrder((prev) => [...prev, id]);
     setSelectedClipId(id);
     onSetCombinedAudio(null);
+    showStudioNotice(`외부 음원 추가됨: ${clip.title}`);
   };
 
   const handleRemoveCustomClip = (clipId: string) => {
+    pushUndoSnapshot('클립 삭제');
     if (partClipMap.has(clipId)) {
       setHiddenPartIds((prev) => {
         const next = new Set(prev);
@@ -1014,14 +1434,15 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
       setTimelineOrder((prev) => prev.filter((id) => id !== clipId));
       if (selectedClipId === clipId) setSelectedClipId(null);
       onSetCombinedAudio(null);
+      showStudioNotice('클립을 삭제했습니다. (Ctrl+Z로 복구 가능)');
       return;
     }
-    const target = customClips.find((c) => c.id === clipId);
-    if (target) URL.revokeObjectURL(target.audioUrl);
+    // Undo(Ctrl+Z) 복구를 위해 여기서 ObjectURL을 즉시 해제하지 않음 (언마운트 시 일괄 해제)
     setCustomClips((prev) => prev.filter((c) => c.id !== clipId));
     setTimelineOrder((prev) => prev.filter((id) => id !== clipId));
     if (selectedClipId === clipId) setSelectedClipId(null);
     onSetCombinedAudio(null);
+    showStudioNotice('클립을 삭제했습니다. (Ctrl+Z로 복구 가능)');
   };
 
   // 전체 음량 자동 평준화 (RMS 기반)
@@ -1031,6 +1452,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
       .map((n) => n.id);
     if (decodedIds.length === 0) return;
 
+    pushUndoSnapshot('전체 음량 평준화');
     const targetRms = 0.16;
     const nextEdits: Record<string, ClipEditState> = { ...editByClipId };
     decodedIds.forEach((id) => {
@@ -1043,6 +1465,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
     });
     setEditByClipId(nextEdits);
     onSetCombinedAudio(null);
+    showStudioNotice('전체 클립 음량을 평준화했습니다.');
   };
 
   const handleEngineSwitch = (engine: TtsEngineType) => {
@@ -1063,12 +1486,14 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
   };
 
   const handleGlobalGapChange = (newGap: number) => {
+    pushUndoSnapshot('일괄 대기 간격 변경', true);
     onChangeTtsConfig({ gapBetweenItemsSec: newGap });
     setGapByClipId({});
     onSetCombinedAudio(null);
   };
 
   const handleSingleGapAdjust = (clipId: string, delta: number) => {
+    pushUndoSnapshot('대기 간격 조절');
     const current = getGapAfter(clipId);
     const next = Math.max(0, Math.min(30, current + delta));
     setGapByClipId((prev) => ({ ...prev, [clipId]: next }));
@@ -1076,6 +1501,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
   };
 
   const moveClipInTimeline = (clipId: string, direction: -1 | 1) => {
+    pushUndoSnapshot('클립 순서 이동');
     setTimelineOrder((prev) => {
       const idx = prev.indexOf(clipId);
       if (idx < 0) return prev;
@@ -1095,6 +1521,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
       setDragOverClipId(null);
       return;
     }
+    pushUndoSnapshot('드래그 순서 이동');
     setTimelineOrder((prev) => {
       const fromIdx = prev.indexOf(draggedClipId);
       const toIdx = prev.indexOf(targetId);
@@ -1110,6 +1537,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
   };
 
   const handleResetAll = () => {
+    pushUndoSnapshot('타임라인 초기화');
     setHiddenPartIds(new Set());
     const ordered: string[] = [
       ...customClips.filter((c) => c.kind === 'intro').map((c) => c.id),
@@ -1124,6 +1552,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
     setGapByClipId({});
     setEditByClipId({});
     onSetCombinedAudio(null);
+    showStudioNotice('타임라인을 초기화했습니다. (Ctrl+Z로 복구 가능)');
   };
 
   const handleSynthesizeOne = async (item: ListeningItem) => {
@@ -1409,18 +1838,24 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
           <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
-              onClick={() => handlePlayNodes(timelineLayout.nodes, 0, false)}
+              onClick={handleToggleTimelinePlayback}
               disabled={readyTimelineCount === 0}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold transition ${
                 isPlayingTimeline
                   ? 'bg-rose-600 hover:bg-rose-700 text-white'
                   : 'bg-emerald-500 hover:bg-emerald-600 disabled:opacity-40 text-slate-950'
               }`}
+              title="Space바로 재생/일시정지 (멈춘 위치에서 이어서 재생)"
             >
               {isPlayingTimeline ? (
                 <>
                   <Square className="w-3.5 h-3.5 fill-current" />
-                  재생 정지
+                  재생 일시정지
+                </>
+              ) : playheadSec > 0.05 ? (
+                <>
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  이어서 재생
                 </>
               ) : (
                 <>
@@ -1428,6 +1863,19 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                   전체 미리듣기
                 </>
               )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                stopTimelinePlayback();
+                updatePlayhead(0);
+              }}
+              disabled={playheadSec <= 0.01 && !isPlayingTimeline}
+              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-slate-200 transition"
+              title="커서를 처음으로 이동 (00:00.0)"
+            >
+              <SkipBack className="w-3.5 h-3.5" />
             </button>
 
             <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 font-mono text-xs">
@@ -1487,6 +1935,26 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
 
             <button
               type="button"
+              onClick={handleUndo}
+              disabled={undoStack.length === 0}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-slate-200 text-[11px] font-bold transition"
+              title={
+                undoStack.length > 0
+                  ? `마지막 작업 되돌리기: ${undoStack[undoStack.length - 1].label} (Ctrl+Z)`
+                  : '실행 취소할 작업이 없습니다 (Ctrl+Z)'
+              }
+            >
+              <Undo2 className="w-3 h-3" />
+              실행 취소
+              {undoStack.length > 0 && (
+                <span className="px-1 rounded bg-slate-700 text-cyan-300 font-mono text-[10px]">
+                  {undoStack.length}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={handleResetAll}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-bold"
               title="순서 · 간격 · 클립 편집 초기화"
@@ -1502,19 +1970,30 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => handleAddBroadcastClip('intro')}
+              onClick={() => openBroadcastModal('intro')}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/30 text-indigo-200 font-bold transition"
+              title="기본 시작 안내 멘트를 수정하거나 새로 생성합니다"
             >
               <Radio className="w-3 h-3" />
               + 시작 안내(Intro)
             </button>
             <button
               type="button"
-              onClick={() => handleAddBroadcastClip('outro')}
+              onClick={() => openBroadcastModal('outro')}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/30 text-indigo-200 font-bold transition"
+              title="기본 종료 안내 멘트를 수정하거나 새로 생성합니다"
             >
               <Radio className="w-3 h-3" />
               + 종료 안내(Outro)
+            </button>
+            <button
+              type="button"
+              onClick={() => handleInsertChimeRelative(selectedClipId, 'after')}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/30 text-amber-200 font-bold transition"
+              title="선택한 클립 뒤에 차임벨(딩-동-댕)을 넣습니다. 앞·뒤 위치 지정은 클립 우클릭으로도 가능합니다."
+            >
+              <Bell className="w-3 h-3" />
+              + 차임벨
             </button>
             <button
               type="button"
@@ -1544,6 +2023,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
             <select
               value={gapEndCue}
               onChange={(e) => {
+                pushUndoSnapshot('대기 종료 알림음 변경');
                 setGapEndCue(e.target.value as 'none' | 'beep' | 'chime');
                 onSetCombinedAudio(null);
               }}
@@ -1553,6 +2033,49 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
               <option value="beep">비프음 (1.5초 전)</option>
               <option value="chime">짧은 차임벨 (1.5초 전)</option>
             </select>
+          </div>
+        </div>
+
+        {/* 스튜디오 3단: 마우스 우클릭 & 단축키 상시 안내 바 */}
+        <div className="px-4 sm:px-5 py-2 bg-slate-950/95 border-b border-slate-800/90 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div className="flex flex-wrap items-center gap-2 text-slate-300">
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-cyan-500/15 border border-cyan-500/30 text-cyan-200 font-bold">
+              <MousePointerClick className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+              마우스 우클릭 팁
+            </span>
+            <span className="text-slate-300">
+              타임라인 클립을 <strong>마우스 우측 버튼</strong>으로 클릭하면{' '}
+              <strong className="text-amber-300">차임벨 앞·뒤 삽입</strong>,{' '}
+              <strong className="text-cyan-300">복사·붙여넣기</strong>,{' '}
+              <strong className="text-violet-300">발문·안내 수정</strong>,{' '}
+              반복 전환, 재생성 메뉴가 열립니다.
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+            <span className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-200 font-mono">
+              Space
+            </span>
+            <span className="text-slate-400 mr-1">재생/일시정지</span>
+            <span className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-200 font-mono">
+              Ctrl+C/V
+            </span>
+            <span className="text-slate-400 mr-1">복사·붙여넣기</span>
+            <span className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-200 font-mono">
+              Ctrl+Z
+            </span>
+            <span className="text-slate-400">되돌리기</span>
+            {(studioNotice || copiedClip) && (
+              <span
+                className={`ml-1.5 px-2 py-0.5 rounded-full font-bold ${
+                  studioNotice
+                    ? 'bg-emerald-500/20 border border-emerald-400/40 text-emerald-200'
+                    : 'bg-cyan-500/15 border border-cyan-400/30 text-cyan-200'
+                }`}
+              >
+                {studioNotice || `복사됨: ${copiedClip?.sourceLabel}`}
+              </span>
+            )}
           </div>
         </div>
 
@@ -1580,11 +2103,8 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                   const rect = e.currentTarget.getBoundingClientRect();
                   const xPx = Math.max(0, e.clientX - rect.left);
                   const targetSec = xPxToSec(xPx);
-                  setPlayheadSec(targetSec);
-                  stopTimelinePlayback();
-                  setTimeout(() => {
-                    handlePlayNodes(timelineLayout.nodes, targetSec, false);
-                  }, 10);
+                  updatePlayhead(targetSec);
+                  void handlePlayNodes(timelineLayout.nodes, targetSec, false);
                 }}
                 title="클릭한 시간 위치부터 바로 재생합니다 (Space: 재생/정지)"
                 className="relative h-7 border-b border-slate-800 mb-3 text-[10px] font-mono text-slate-400 cursor-pointer hover:bg-slate-900/60 rounded-t"
@@ -1632,8 +2152,9 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                   const isSelected = selectedClipId === node.id;
                   const isDragging = draggedClipId === node.id;
                   const isDragOver = dragOverClipId === node.id && draggedClipId !== node.id;
-                  const isChimePart = node.kind === 'chime';
+                  const isChimePart = node.kind === 'chime' || node.kind === 'chime_custom';
                   const isIntroPart = node.kind === 'intro_part';
+                  const isCopyClip = node.kind === 'copy';
                   const isCustom = node.kind === 'intro' || node.kind === 'outro' || node.kind === 'upload';
                   const isTrimmed =
                     node.trimStartSec > 0.05 || node.trimEndSec < node.rawDurationSec - 0.05;
@@ -1670,6 +2191,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                           setDragOverClipId(null);
                         }}
                         style={{ width: `${node.clipWidthPx}px` }}
+                        title="클릭: 정밀 편집 · 드래그: 순서 이동 · 마우스 우클릭: 차임벨 앞/뒤 삽입, 복사/붙여넣기 등 메뉴 열기"
                         className={`shrink-0 rounded-xl border p-2 flex flex-col justify-between transition-all cursor-pointer ${
                           isDragging ? 'opacity-40 scale-95' : ''
                         } ${
@@ -1681,6 +2203,8 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                             ? 'bg-gradient-to-b from-amber-950/90 to-slate-900 border-amber-500/60 hover:border-amber-400'
                             : isIntroPart
                             ? 'bg-gradient-to-b from-violet-950/90 to-slate-900 border-violet-500/60 hover:border-violet-400'
+                            : isCopyClip
+                            ? 'bg-gradient-to-b from-teal-950/90 to-slate-900 border-teal-500/60 hover:border-teal-400'
                             : isCustom
                             ? 'bg-gradient-to-b from-indigo-900/90 to-slate-900 border-indigo-500/60 hover:border-indigo-400'
                             : hasAudio
@@ -1725,6 +2249,8 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                                   ? 'bg-amber-400/85'
                                   : isIntroPart
                                   ? 'bg-violet-400/85'
+                                  : isCopyClip
+                                  ? 'bg-teal-400/85'
                                   : isCustom
                                   ? 'bg-indigo-400/85'
                                   : hasAudio
@@ -1750,9 +2276,13 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                             <button
                               type="button"
                               onClick={() =>
-                                updateEditState(node.id, {
-                                  repeatCount: node.repeatCount === 2 ? 1 : 2,
-                                })
+                                updateEditState(
+                                  node.id,
+                                  {
+                                    repeatCount: node.repeatCount === 2 ? 1 : 2,
+                                  },
+                                  '반복 횟수 변경'
+                                )
                               }
                               className={`px-1 rounded font-bold text-[9px] ${
                                 node.repeatCount === 2
@@ -1785,7 +2315,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                               <button
                                 type="button"
                                 onClick={() =>
-                                  handlePlayNodes(timelineLayout.nodes, node.startSec, false)
+                                  void handlePlayNodes(timelineLayout.nodes, node.startSec, false)
                                 }
                                 className="p-0.5 rounded bg-cyan-500/20 hover:bg-cyan-500/40 text-cyan-300 ml-0.5"
                                 title="이 위치부터 타임라인 재생"
@@ -1870,7 +2400,29 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                 )}
                 <button
                   type="button"
-                  onClick={() => updateEditState(selectedNode.id, DEFAULT_EDIT_STATE)}
+                  onClick={() => handleCopyClip(selectedNode.id)}
+                  disabled={!selectedNode.audioBlob}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-cyan-200 text-xs font-bold"
+                  title="선택한 클립 복사 (Ctrl+C)"
+                >
+                  <Copy className="w-3 h-3" />
+                  복사
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handlePasteClip(selectedNode.id)}
+                  disabled={!copiedClip}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-teal-200 text-xs font-bold"
+                  title="복사한 클립을 이 클립 뒤에 붙여넣기 (Ctrl+V)"
+                >
+                  <ClipboardPaste className="w-3 h-3" />
+                  붙여넣기
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateEditState(selectedNode.id, DEFAULT_EDIT_STATE, '클립 편집 초기화')
+                  }
                   className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold"
                 >
                   <RotateCcw className="w-3 h-3" />
@@ -1888,6 +2440,37 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                 )}
               </div>
             </div>
+
+            {/* 시작/종료 안내 방송 클립 선택 시: 안내 멘트 확인 및 바로 수정 */}
+            {(selectedNode.kind === 'intro' || selectedNode.kind === 'outro') &&
+              selectedNode.customClip && (
+                <div className="bg-indigo-950/40 border border-indigo-500/40 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex-1 min-w-[200px]">
+                    <div className="text-[11px] font-extrabold text-indigo-200 flex items-center gap-1">
+                      <Radio className="w-3.5 h-3.5 text-indigo-300" />
+                      {selectedNode.kind === 'intro'
+                        ? '시작 안내(Intro) 멘트'
+                        : '종료 안내(Outro) 멘트'}
+                    </div>
+                    <p className="text-xs text-slate-200 mt-0.5 leading-relaxed">
+                      {selectedNode.customClip.scriptText || '차임벨 전용 클립 (멘트 없음)'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openBroadcastModal(
+                        selectedNode.kind as 'intro' | 'outro',
+                        selectedNode.customClip
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-extrabold transition shrink-0"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    안내 멘트 수정 · 다시 생성
+                  </button>
+                </div>
+              )}
 
             {/* 발문 안내 파트 선택 시: 발문 텍스트 바로 수정 & 음성 교체 */}
             {selectedNode.kind === 'intro_part' && (() => {
@@ -1952,9 +2535,12 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                   step={0.1}
                   value={selectedNode.trimStartSec}
                   onChange={(e) =>
-                    updateEditState(selectedNode.id, {
-                      trimStartSec: parseFloat(e.target.value),
-                    })
+                    updateEditState(
+                      selectedNode.id,
+                      { trimStartSec: parseFloat(e.target.value) },
+                      '앞 자르기 조절',
+                      true
+                    )
                   }
                   className="w-full accent-amber-400"
                 />
@@ -1975,9 +2561,12 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                   step={0.1}
                   value={selectedNode.trimEndSec}
                   onChange={(e) =>
-                    updateEditState(selectedNode.id, {
-                      trimEndSec: parseFloat(e.target.value),
-                    })
+                    updateEditState(
+                      selectedNode.id,
+                      { trimEndSec: parseFloat(e.target.value) },
+                      '뒤 자르기 조절',
+                      true
+                    )
                   }
                   className="w-full accent-amber-400"
                 />
@@ -1998,9 +2587,12 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                   step={0.05}
                   value={selectedNode.gain}
                   onChange={(e) =>
-                    updateEditState(selectedNode.id, {
-                      gain: parseFloat(e.target.value),
-                    })
+                    updateEditState(
+                      selectedNode.id,
+                      { gain: parseFloat(e.target.value) },
+                      '클립 음량 조절',
+                      true
+                    )
                   }
                   className="w-full accent-emerald-400"
                 />
@@ -2016,7 +2608,9 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                   <div className="flex rounded-lg overflow-hidden border border-slate-700">
                     <button
                       type="button"
-                      onClick={() => updateEditState(selectedNode.id, { repeatCount: 1 })}
+                      onClick={() =>
+                        updateEditState(selectedNode.id, { repeatCount: 1 }, '1회 반복 설정')
+                      }
                       className={`px-2 py-0.5 text-[11px] font-bold ${
                         selectedNode.repeatCount === 1
                           ? 'bg-cyan-500 text-slate-950'
@@ -2027,7 +2621,9 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() => updateEditState(selectedNode.id, { repeatCount: 2 })}
+                      onClick={() =>
+                        updateEditState(selectedNode.id, { repeatCount: 2 }, '2회 반복 설정')
+                      }
                       className={`px-2 py-0.5 text-[11px] font-bold ${
                         selectedNode.repeatCount === 2
                           ? 'bg-amber-400 text-slate-950'
@@ -2048,9 +2644,12 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                       step={0.5}
                       value={selectedNode.repeatGapSec}
                       onChange={(e) =>
-                        updateEditState(selectedNode.id, {
-                          repeatGapSec: parseFloat(e.target.value),
-                        })
+                        updateEditState(
+                          selectedNode.id,
+                          { repeatGapSec: parseFloat(e.target.value) },
+                          '반복 간격 조절',
+                          true
+                        )
                       }
                       className="w-20 accent-amber-400"
                     />
@@ -2555,14 +3154,14 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
           <div
             onClick={(e) => e.stopPropagation()}
             style={{
-              left: Math.min(contextMenu.x, window.innerWidth - 240),
-              top: Math.min(contextMenu.y, window.innerHeight - 280),
+              left: Math.max(8, Math.min(contextMenu.x, window.innerWidth - 248)),
+              top: Math.max(8, Math.min(contextMenu.y, window.innerHeight - 380)),
             }}
-            className="fixed z-50 w-56 rounded-xl bg-slate-900 text-slate-100 border border-slate-700 shadow-2xl py-1.5 text-xs"
+            className="fixed z-50 w-60 rounded-xl bg-slate-900 text-slate-100 border border-slate-700 shadow-2xl py-1.5 text-xs"
           >
-            <div className="px-3 py-1.5 border-b border-slate-800 text-[10px] font-bold text-slate-400 flex items-center justify-between">
-              <span>{ctxNode.label} · {ctxNode.subLabel}</span>
-              <span className="font-mono text-cyan-300">{ctxNode.effectiveDurationSec.toFixed(1)}s</span>
+            <div className="px-3 py-1.5 border-b border-slate-800 text-[10px] font-bold text-slate-400 flex items-center justify-between gap-2">
+              <span className="truncate">{ctxNode.label} · {ctxNode.subLabel}</span>
+              <span className="font-mono text-cyan-300 shrink-0">{ctxNode.effectiveDurationSec.toFixed(1)}s</span>
             </div>
 
             {ctxNode.audioBlob && (
@@ -2570,14 +3169,71 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                 type="button"
                 onClick={() => {
                   setContextMenu(null);
-                  setPlayheadSec(ctxNode.startSec);
-                  stopTimelinePlayback();
-                  setTimeout(() => handlePlayNodes(timelineLayout.nodes, ctxNode.startSec, false), 10);
+                  updatePlayhead(ctxNode.startSec);
+                  void handlePlayNodes(timelineLayout.nodes, ctxNode.startSec, false);
                 }}
                 className="w-full px-3 py-2 text-left hover:bg-slate-800 flex items-center gap-2 font-semibold"
               >
                 <Play className="w-3.5 h-3.5 text-emerald-400" />
                 이 클립부터 재생
+              </button>
+            )}
+
+            {/* 차임벨 앞·뒤 삽입 (모든 클립 지원) */}
+            <button
+              type="button"
+              onClick={() => {
+                setContextMenu(null);
+                handleInsertChimeRelative(ctxNode.id, 'before');
+              }}
+              className="w-full px-3 py-2 text-left hover:bg-slate-800 flex items-center gap-2 font-semibold"
+            >
+              <Bell className="w-3.5 h-3.5 text-amber-400" />
+              차임벨 넣기 (앞에 삽입)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setContextMenu(null);
+                handleInsertChimeRelative(ctxNode.id, 'after');
+              }}
+              className="w-full px-3 py-2 text-left hover:bg-slate-800 flex items-center gap-2 font-semibold"
+            >
+              <Bell className="w-3.5 h-3.5 text-orange-400" />
+              차임벨 넣기 (뒤에 삽입)
+            </button>
+
+            {/* 복사 / 붙여넣기 */}
+            {ctxNode.audioBlob && (
+              <button
+                type="button"
+                onClick={() => {
+                  setContextMenu(null);
+                  handleCopyClip(ctxNode.id);
+                }}
+                className="w-full px-3 py-2 text-left hover:bg-slate-800 flex items-center justify-between gap-2 font-semibold"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Copy className="w-3.5 h-3.5 text-cyan-400" />
+                  클립 복사
+                </span>
+                <span className="text-[10px] font-mono text-slate-400">Ctrl+C</span>
+              </button>
+            )}
+            {copiedClip && (
+              <button
+                type="button"
+                onClick={() => {
+                  setContextMenu(null);
+                  handlePasteClip(ctxNode.id);
+                }}
+                className="w-full px-3 py-2 text-left hover:bg-slate-800 flex items-center justify-between gap-2 font-semibold"
+              >
+                <span className="inline-flex items-center gap-2 truncate">
+                  <ClipboardPaste className="w-3.5 h-3.5 text-teal-400 shrink-0" />
+                  <span className="truncate">뒤에 붙여넣기 ({copiedClip.sourceLabel})</span>
+                </span>
+                <span className="text-[10px] font-mono text-slate-400 shrink-0">Ctrl+V</span>
               </button>
             )}
 
@@ -2587,23 +3243,12 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                   type="button"
                   onClick={() => {
                     setContextMenu(null);
-                    handleInsertChimeForItem(ctxNode.item!);
-                  }}
-                  className="w-full px-3 py-2 text-left hover:bg-slate-800 flex items-center gap-2 font-semibold"
-                >
-                  <Bell className="w-3.5 h-3.5 text-amber-400" />
-                  차임벨 넣기 (앞에 삽입)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setContextMenu(null);
                     setIntroModalState({
                       itemId: ctxNode.item!.id,
                       draftPrompt: ctxNode.item!.questionPrompt || '',
                     });
                   }}
-                  className="w-full px-3 py-2 text-left hover:bg-slate-800 flex items-center gap-2 font-semibold"
+                  className="w-full px-3 py-2 text-left hover:bg-slate-800 flex items-center gap-2 font-semibold border-t border-slate-800/80 mt-1"
                 >
                   <Mic2 className="w-3.5 h-3.5 text-violet-400" />
                   {ctxNode.item.audioIntroBlob && !hiddenPartIds.has(`${ctxNode.item.id}::intro`)
@@ -2614,9 +3259,13 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                   type="button"
                   onClick={() => {
                     setContextMenu(null);
-                    updateEditState(ctxNode.id, {
-                      repeatCount: ctxNode.repeatCount === 2 ? 1 : 2,
-                    });
+                    updateEditState(
+                      ctxNode.id,
+                      {
+                        repeatCount: ctxNode.repeatCount === 2 ? 1 : 2,
+                      },
+                      '반복 횟수 변경'
+                    );
                   }}
                   className="w-full px-3 py-2 text-left hover:bg-slate-800 flex items-center gap-2 font-semibold"
                 >
@@ -2635,6 +3284,20 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                   음원 다시 생성
                 </button>
               </>
+            )}
+
+            {(ctxNode.kind === 'intro' || ctxNode.kind === 'outro') && ctxNode.customClip && (
+              <button
+                type="button"
+                onClick={() => {
+                  setContextMenu(null);
+                  openBroadcastModal(ctxNode.kind as 'intro' | 'outro', ctxNode.customClip);
+                }}
+                className="w-full px-3 py-2 text-left hover:bg-slate-800 flex items-center gap-2 font-semibold border-t border-slate-800/80 mt-1"
+              >
+                <Pencil className="w-3.5 h-3.5 text-indigo-400" />
+                안내 멘트 수정 · 다시 생성
+              </button>
             )}
 
             {ctxNode.kind === 'intro_part' && (() => {
@@ -2684,6 +3347,184 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                 타임라인에서 삭제
               </button>
             )}
+          </div>
+        );
+      })()}
+
+      {/* 시작 안내(Intro) / 종료 안내(Outro) 커스텀 멘트 입력·수정 모달 */}
+      {broadcastModalState && (() => {
+        const isIntro = broadcastModalState.kind === 'intro';
+        const isEditing = Boolean(broadcastModalState.editingClipId);
+        const defaultScript = getDefaultBroadcastScript(broadcastModalState.kind);
+        const titleText = params.assessmentTitle || '영어듣기 평가';
+        const presets = isIntro
+          ? [
+              `지금부터 ${titleText}를 시작합니다. 안내 방송이 끝난 후 1번 문항이 시작됩니다.`,
+              `지금부터 ${titleText}를 시작하겠습니다. 모든 문제는 한 번씩만 들려드리니 잘 듣고 답하시기 바랍니다.`,
+              `지금부터 ${titleText}를 시작합니다. 각 문항은 두 번씩 들려드립니다. 방송이 끝난 후 1번 문항이 시작됩니다.`,
+            ]
+          : [
+              `이상으로 ${titleText}를 모두 마치겠습니다. 수고하셨습니다.`,
+              `이상으로 ${titleText}를 마치겠습니다. 답안지에 정답을 빠짐없이 옮겨 적었는지 다시 한 번 확인해 주세요. 수고하셨습니다.`,
+              `모든 듣기 문제가 끝났습니다. 감독관 선생님의 지시에 따라 답안지를 정리해 주세요.`,
+            ];
+        const trimmedDraft = broadcastModalState.draftScript.trim();
+        const needsApiKey = /[가-힣]/.test(trimmedDraft) && !apiKey.trim();
+
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => !broadcastModalState.busy && setBroadcastModalState(null)}
+          >
+            <div
+              className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-5 py-4 bg-indigo-50 border-b border-indigo-200/80 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Radio className="w-4 h-4 text-indigo-700" />
+                  <h3 className="text-sm font-extrabold text-indigo-950">
+                    {isIntro ? '시험 시작 안내 방송 (Intro)' : '시험 종료 안내 방송 (Outro)'}
+                    {isEditing ? ' · 수정 및 재생성' : ' · 멘트 설정'}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  disabled={broadcastModalState.busy}
+                  onClick={() => setBroadcastModalState(null)}
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-white/70"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-4">
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <label className="block text-xs font-bold text-slate-700">
+                      안내 방송 멘트 (기본 멘트를 자유롭게 수정할 수 있습니다)
+                    </label>
+                    <button
+                      type="button"
+                      disabled={broadcastModalState.busy}
+                      onClick={() =>
+                        setBroadcastModalState((prev) =>
+                          prev ? { ...prev, draftScript: defaultScript } : null
+                        )
+                      }
+                      className="text-[11px] font-bold text-indigo-600 hover:underline shrink-0"
+                    >
+                      기본 멘트로 되돌리기
+                    </button>
+                  </div>
+                  <textarea
+                    rows={3}
+                    autoFocus
+                    value={broadcastModalState.draftScript}
+                    onChange={(e) =>
+                      setBroadcastModalState((prev) =>
+                        prev ? { ...prev, draftScript: e.target.value } : null
+                      )
+                    }
+                    placeholder={defaultScript}
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                  />
+                  {!trimmedDraft && (
+                    <p className="text-[11px] text-amber-700 mt-1 font-medium">
+                      안내 멘트를 입력하거나 아래 [차임벨만 추가] 버튼을 이용해 주세요.
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <p className="text-[11px] font-bold text-slate-500 mb-1.5">
+                    자주 쓰는 안내 멘트 템플릿
+                  </p>
+                  <div className="flex flex-col gap-1.5">
+                    {presets.map((tpl) => (
+                      <button
+                        key={tpl}
+                        type="button"
+                        onClick={() =>
+                          setBroadcastModalState((prev) =>
+                            prev ? { ...prev, draftScript: tpl } : null
+                          )
+                        }
+                        className="text-[11px] px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-indigo-50 hover:text-indigo-800 text-slate-700 border border-slate-200 transition text-left leading-snug"
+                      >
+                        {tpl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={broadcastModalState.includeChime}
+                    onChange={(e) =>
+                      setBroadcastModalState((prev) =>
+                        prev ? { ...prev, includeChime: e.target.checked } : null
+                      )
+                    }
+                    className="rounded text-indigo-600"
+                  />
+                  안내 방송 앞에 차임벨(딩-동-댕) 함께 포함
+                </label>
+
+                {needsApiKey && (
+                  <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800 font-medium leading-relaxed">
+                    한국어 안내 멘트 음성은 Gemini TTS를 사용합니다. 상단 [API 키 설정]에 키를 입력하거나, 영어 안내 멘트로 입력 또는 아래 <strong>[차임벨만 삽입]</strong>을 선택해 주세요.
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    disabled={broadcastModalState.busy}
+                    onClick={() => void handleGenerateBroadcastFromModal(true)}
+                    className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-bold transition"
+                  >
+                    <Bell className="w-3.5 h-3.5 text-amber-600" />
+                    차임벨만 삽입
+                  </button>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={broadcastModalState.busy}
+                      onClick={() => setBroadcastModalState(null)}
+                      className="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                    >
+                      취소
+                    </button>
+                    <button
+                      type="button"
+                      disabled={broadcastModalState.busy || !trimmedDraft || needsApiKey}
+                      onClick={() => void handleGenerateBroadcastFromModal(false)}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-45 text-white text-xs font-extrabold shadow-sm transition"
+                    >
+                      {broadcastModalState.busy ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          안내 음성 생성 중...
+                        </>
+                      ) : isEditing ? (
+                        <>
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          수정 후 음성 교체
+                        </>
+                      ) : (
+                        <>
+                          <Radio className="w-3.5 h-3.5" />
+                          안내 음성 생성하기
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         );
       })()}
