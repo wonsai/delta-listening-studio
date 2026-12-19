@@ -69,10 +69,12 @@ const pendingKokoroCacheWrites = new Set<Promise<void>>();
 function isKokoroCacheableUrl(rawUrl: string): boolean {
   return (
     rawUrl.includes('huggingface.co/onnx-community/Kokoro-82M') ||
+    rawUrl.includes('huggingface.co/onnx-community/Supertonic-TTS') ||
     rawUrl.includes('cdn.jsdelivr.net/npm/kokoro-js') ||
     rawUrl.includes('esm.sh/kokoro-js') ||
     rawUrl.includes('cdn.jsdelivr.net/npm/onnxruntime-web') ||
-    rawUrl.includes('cdn.jsdelivr.net/npm/@huggingface/transformers')
+    rawUrl.includes('cdn.jsdelivr.net/npm/@huggingface/transformers') ||
+    rawUrl.includes('esm.sh/@huggingface/transformers')
   );
 }
 
@@ -330,6 +332,8 @@ export async function getKokoroCacheInfo(): Promise<KokoroCacheInfo> {
 export async function clearKokoroModelCache(): Promise<void> {
   cachedKokoro = null;
   cachedKokoroDeviceLabel = '';
+  cachedSupertonic = null;
+  cachedSupertonicDeviceLabel = '';
   kokoroCacheHitUrls.clear();
   await idbClearModelAssets();
   if (typeof caches !== 'undefined') {
@@ -738,6 +742,309 @@ function encodeWavFallback(pcm: Float32Array, sampleRate = 48000): Blob {
 
 export const FIXED_GEMINI_TTS_MODEL = 'gemini-3.8-flash-tts';
 
+const SUPERTONIC_MODEL_ID = 'onnx-community/Supertonic-TTS-2-ONNX';
+const SUPERTONIC_KO_VOICE_URL =
+  'https://huggingface.co/onnx-community/Supertonic-TTS-2-ONNX/resolve/main/voices/F1.bin';
+
+type SupertonicPipelineFn = (
+  text: string,
+  opts?: Record<string, unknown>
+) => Promise<{ audio: Float32Array | number[]; sampling_rate?: number }>;
+
+let cachedSupertonic: SupertonicPipelineFn | null = null;
+let cachedSupertonicDeviceLabel = '';
+
+const GEMINI_TTS_MODEL_PRIORITY = [
+  'gemini-3.8-flash-tts',
+  'gemini-2.5-flash-preview-tts',
+  'gemini-2.5-pro-preview-tts',
+];
+
+const discoveredTtsModelsByKey = new Map<string, string[]>();
+const exhaustedDailyTtsModelsByKey = new Map<string, Set<string>>();
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function parseRetryInfo(errMsg: string): {
+  isDailyLimit: boolean;
+  retrySec: number;
+  humanWait: string;
+} {
+  const retryMatch = errMsg.match(
+    /retry in\s*(?:(\d+)h)?(?:(\d+)m)?(?:([\d.]+)s)?/i
+  );
+  const hours = retryMatch?.[1] ? parseInt(retryMatch[1], 10) : 0;
+  const mins = retryMatch?.[2] ? parseInt(retryMatch[2], 10) : 0;
+  const secs = retryMatch?.[3] ? parseFloat(retryMatch[3]) : 0;
+  const retrySec = hours * 3600 + mins * 60 + secs;
+
+  const isDailyLimit =
+    /per day|free_tier_requests|limit:\s*10|daily/i.test(errMsg) ||
+    hours > 0 ||
+    retrySec > 60;
+
+  let humanWait = '';
+  if (hours > 0 && mins > 0) {
+    humanWait = `약 ${hours}시간 ${mins}분`;
+  } else if (hours > 0) {
+    humanWait = `약 ${hours}시간`;
+  } else if (mins > 0) {
+    humanWait = `약 ${mins}분`;
+  } else if (secs > 0) {
+    humanWait = `약 ${Math.ceil(secs)}초`;
+  }
+
+  return { isDailyLimit, retrySec, humanWait };
+}
+
+async function getGeminiTtsModelCandidates(apiKey: string): Promise<string[]> {
+  const key = apiKey.trim();
+  let discovered = discoveredTtsModelsByKey.get(key);
+  if (!discovered) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 6000);
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models?pageSize=100&key=${encodeURIComponent(
+          key
+        )}`,
+        { signal: controller.signal }
+      );
+      clearTimeout(timer);
+      if (res.ok) {
+        const json = (await res.json()) as {
+          models?: Array<{ name?: string; supportedGenerationMethods?: string[] }>;
+        };
+        const rawList = Array.isArray(json?.models) ? json.models : [];
+        const usableTts = rawList
+          .filter((m) => {
+            const methods = m.supportedGenerationMethods || [];
+            if (!methods.includes('generateContent')) return false;
+            const id = String(m.name || '').replace(/^models\//, '');
+            return /^gemini-.*tts/i.test(id);
+          })
+          .map((m) => String(m.name || '').replace(/^models\//, ''));
+
+        if (usableTts.length > 0) {
+          const usableSet = new Set(usableTts);
+          const ordered: string[] = [];
+          for (const pref of GEMINI_TTS_MODEL_PRIORITY) {
+            if (usableSet.has(pref)) {
+              ordered.push(pref);
+              usableSet.delete(pref);
+            }
+          }
+          for (const rest of usableSet) {
+            ordered.push(rest);
+          }
+          discovered = ordered;
+        }
+      }
+    } catch {
+      // 모델 목록 조회 실패 시 기본 우선순위 사용
+    }
+    if (!discovered || discovered.length === 0) {
+      discovered = [...GEMINI_TTS_MODEL_PRIORITY];
+    }
+    discoveredTtsModelsByKey.set(key, discovered);
+  }
+
+  const exhausted = exhaustedDailyTtsModelsByKey.get(key);
+  if (!exhausted || exhausted.size === 0) {
+    return discovered;
+  }
+  const remaining = discovered.filter((m) => !exhausted.has(m));
+  if (remaining.length > 0) {
+    return remaining;
+  }
+  // 모두 일일 한도 소진으로 표시되어 있으면 초기화 여부 확인을 위해 전체 목록 반환
+  return discovered;
+}
+
+async function loadKoreanFreeTtsEngine(
+  onProgress?: (msg: string) => void
+): Promise<SupertonicPipelineFn> {
+  if (cachedSupertonic) return cachedSupertonic;
+  void requestPersistentStorage();
+  installKokoroFetchCache();
+
+  onProgress?.('무료 한국어 원어민 TTS 모듈(Supertonic)을 불러오는 중...');
+  await yieldToBrowser();
+
+  let mod: {
+    pipeline?: (
+      task: string,
+      model: string,
+      opts?: Record<string, unknown>
+    ) => Promise<SupertonicPipelineFn>;
+  } | null = null;
+
+  const cdnUrls = [
+    'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/+esm',
+    'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3/+esm',
+    'https://esm.sh/@huggingface/transformers@3',
+  ];
+  let importErr = '';
+  for (const url of cdnUrls) {
+    try {
+      mod = await import(/* @vite-ignore */ url);
+      if (typeof mod?.pipeline === 'function') break;
+    } catch (e) {
+      importErr = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  if (!mod || typeof mod.pipeline !== 'function') {
+    throw new Error(
+      `무료 한국어 TTS 모듈을 불러오지 못했습니다 (${importErr || 'CDN 차단/네트워크 오류'}).`
+    );
+  }
+
+  const webgpuOk = await hasWebGpuAdapter();
+  const deviceList: Array<{ device: 'webgpu' | 'wasm'; label: string }> = webgpuOk
+    ? [
+        { device: 'webgpu', label: 'WebGPU 고속' },
+        { device: 'wasm', label: 'WASM 표준' },
+      ]
+    : [{ device: 'wasm', label: 'WASM 표준' }];
+
+  const metaList = await idbListModelAssetsMeta();
+  const hasCachedKo = metaList.some(
+    (m) =>
+      m.url.includes('Supertonic-TTS') && /\.onnx(\?|$)/i.test(m.url)
+  );
+
+  let lastErr = '';
+  for (const cfg of deviceList) {
+    let lastPct = -1;
+    onProgress?.(
+      hasCachedKo
+        ? `저장된 무료 한국어 TTS 모델 불러오는 중... (${cfg.label} · 재다운로드 없음)`
+        : `무료 한국어 TTS 모델 준비 중... (${cfg.label} · 최초 1회 다운로드 후 영구 저장)`
+    );
+    await yieldToBrowser();
+
+    try {
+      const tts = await mod.pipeline('text-to-speech', SUPERTONIC_MODEL_ID, {
+        device: cfg.device,
+        progress_callback: (p: {
+          status?: string;
+          file?: string;
+          progress?: number;
+          loaded?: number;
+          total?: number;
+        }) => {
+          if (!p) return;
+          if (p.status === 'ready') {
+            onProgress?.(`무료 한국어 TTS(${cfg.label}) 준비 완료!`);
+            return;
+          }
+          if (typeof p.progress === 'number') {
+            const pct = Math.min(100, Math.max(0, Math.round(p.progress)));
+            if (pct !== lastPct) {
+              lastPct = pct;
+              const mbInfo =
+                typeof p.loaded === 'number' && typeof p.total === 'number' && p.total > 0
+                  ? ` · ${(p.loaded / 1048576).toFixed(1)}MB/${(p.total / 1048576).toFixed(1)}MB`
+                  : '';
+              onProgress?.(
+                hasCachedKo
+                  ? `저장된 한국어 TTS 모델 불러오는 중... ${pct}% (${cfg.label})`
+                  : `무료 한국어 TTS 모델 다운로드 중... ${pct}%${mbInfo} (${cfg.label} · 최초 1회)`
+              );
+            }
+          }
+        },
+      });
+
+      if (pendingKokoroCacheWrites.size > 0) {
+        onProgress?.('무료 한국어 TTS 모델을 브라우저에 영구 저장 중...');
+        await Promise.allSettled(Array.from(pendingKokoroCacheWrites));
+      }
+
+      cachedSupertonic = tts;
+      cachedSupertonicDeviceLabel = cfg.label;
+      return tts;
+    } catch (e) {
+      cachedSupertonic = null;
+      lastErr = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  throw new Error(
+    `무료 한국어 TTS 모델 초기화에 실패했습니다 (${lastErr || '모델 로드 실패'}).`
+  );
+}
+
+function splitKoreanSentences(text: string, maxLen = 110): string[] {
+  const cleaned = text.replace(/\s+/g, ' ').trim();
+  if (!cleaned) return [];
+  const rawParts = cleaned
+    .split(/(?<=[.?!])\s+|\n+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  const chunks: string[] = [];
+  for (const part of rawParts) {
+    if (part.length <= maxLen) {
+      chunks.push(part);
+      continue;
+    }
+    let buf = '';
+    for (const token of part.split(/\s+/)) {
+      if (buf && buf.length + 1 + token.length > maxLen) {
+        chunks.push(buf);
+        buf = token;
+      } else {
+        buf = buf ? `${buf} ${token}` : token;
+      }
+    }
+    if (buf) chunks.push(buf);
+  }
+  return chunks;
+}
+
+export async function synthesizeFreeKoreanPcm(
+  text: string,
+  speed = 1.0,
+  onProgress?: (msg: string) => void
+): Promise<{ pcm: Float32Array; sampleRate: number }> {
+  const tts = await loadKoreanFreeTtsEngine(onProgress);
+  const chunks = splitKoreanSentences(text);
+  if (chunks.length === 0) {
+    throw new Error('합성할 한국어 텍스트가 비어 있습니다.');
+  }
+
+  const clampedSpeed = Math.max(0.85, Math.min(1.2, speed));
+  const pcmParts: Float32Array[] = [];
+  let sampleRate = 24000;
+
+  for (let i = 0; i < chunks.length; i++) {
+    onProgress?.(
+      `무료 한국어 음성 합성 중 (${i + 1}/${chunks.length}${
+        cachedSupertonicDeviceLabel ? ` · ${cachedSupertonicDeviceLabel}` : ''
+      })...`
+    );
+    await yieldToBrowser();
+    const out = await tts(`<ko>${chunks[i]}</ko>`, {
+      speaker_embeddings: SUPERTONIC_KO_VOICE_URL,
+      num_inference_steps: 5,
+      speed: clampedSpeed,
+    });
+    sampleRate = out.sampling_rate || sampleRate;
+    const arr =
+      out.audio instanceof Float32Array ? out.audio : Float32Array.from(out.audio);
+    pcmParts.push(arr);
+    if (i < chunks.length - 1) {
+      pcmParts.push(new Float32Array(Math.round(sampleRate * 0.35)));
+    }
+  }
+
+  return { pcm: concatPcmChunks(pcmParts), sampleRate };
+}
+
 interface GeminiTtsTurn {
   text: string;
   speaker?: string;
@@ -747,8 +1054,10 @@ interface GeminiTtsTurn {
 async function callGeminiSingleOrDualTts(
   apiKey: string,
   turns: GeminiTtsTurn[],
-  speakers: { alias: string; voiceName: string }[]
+  speakers: { alias: string; voiceName: string }[],
+  onProgress?: (msg: string) => void
 ): Promise<Float32Array> {
+  const key = apiKey.trim();
   const speechConfig =
     speakers.length <= 1
       ? {
@@ -780,66 +1089,132 @@ async function callGeminiSingleOrDualTts(
       : { text: t.text };
   });
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    FIXED_GEMINI_TTS_MODEL
-  )}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
-
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts }],
-      generationConfig: {
-        responseModalities: ['AUDIO'],
-        speechConfig,
-      },
-    }),
+  const payload = JSON.stringify({
+    contents: [{ role: 'user', parts }],
+    generationConfig: {
+      responseModalities: ['AUDIO'],
+      speechConfig,
+    },
   });
 
-  if (res.ok) {
-    const json = await res.json();
-    const resParts: Array<{
-      inlineData?: { data?: string; mimeType?: string };
-      inline_data?: { data?: string; mime_type?: string };
-    }> = json?.candidates?.[0]?.content?.parts || [];
+  const candidates = await getGeminiTtsModelCandidates(key);
+  let lastErrorMsg = '';
+  let dailyLimitCount = 0;
+  let lastDailyWaitLabel = '';
+  let attemptedCount = 0;
 
-    const audioChunks24k: Float32Array[] = [];
-    for (const part of resParts) {
-      const b64 = part?.inlineData?.data || part?.inline_data?.data;
-      const mimeType = part?.inlineData?.mimeType || part?.inline_data?.mime_type;
-      if (!b64) continue;
-      const decoded = decodeGeminiAudioToFloat32(b64, mimeType);
-      const pcm24k =
-        decoded.sampleRate === 24000
-          ? decoded.samples
-          : await resamplePcm(decoded.samples, decoded.sampleRate, 24000, 1.0);
-      audioChunks24k.push(pcm24k);
-    }
+  for (const model of candidates) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      model
+    )}:generateContent?key=${encodeURIComponent(key)}`;
 
-    if (audioChunks24k.length === 0) {
-      throw new Error('Gemini TTS 응답에서 오디오 데이터를 찾지 못했습니다.');
-    }
-    if (audioChunks24k.length === 1) {
-      return audioChunks24k[0];
-    }
+    for (let attempt = 0; attempt < 3; attempt++) {
+      attemptedCount++;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+      });
 
-    const totalLen = audioChunks24k.reduce((acc, c) => acc + c.length, 0);
-    const joined = new Float32Array(totalLen);
-    let offset = 0;
-    for (const c of audioChunks24k) {
-      joined.set(c, offset);
-      offset += c.length;
+      if (res.ok) {
+        const json = await res.json();
+        const resParts: Array<{
+          inlineData?: { data?: string; mimeType?: string };
+          inline_data?: { data?: string; mime_type?: string };
+        }> = json?.candidates?.[0]?.content?.parts || [];
+
+        const audioChunks24k: Float32Array[] = [];
+        for (const part of resParts) {
+          const b64 = part?.inlineData?.data || part?.inline_data?.data;
+          const mimeType = part?.inlineData?.mimeType || part?.inline_data?.mime_type;
+          if (!b64) continue;
+          const decoded = decodeGeminiAudioToFloat32(b64, mimeType);
+          const pcm24k =
+            decoded.sampleRate === 24000
+              ? decoded.samples
+              : await resamplePcm(decoded.samples, decoded.sampleRate, 24000, 1.0);
+          audioChunks24k.push(pcm24k);
+        }
+
+        if (audioChunks24k.length === 0) {
+          lastErrorMsg = `[${model}] 응답에서 오디오 데이터를 찾지 못했습니다.`;
+          break;
+        }
+        return audioChunks24k.length === 1
+          ? audioChunks24k[0]
+          : concatPcmChunks(audioChunks24k);
+      }
+
+      const errJson = await res.json().catch(() => ({}));
+      const errMsg = errJson?.error?.message || `HTTP ${res.status}`;
+      if (res.status === 400 && /API key|API_KEY_INVALID/i.test(errMsg)) {
+        throw new Error('유효하지 않은 Gemini API 키입니다.');
+      }
+
+      if (res.status === 404) {
+        lastErrorMsg = `[${model}] 지원되지 않는 모델입니다.`;
+        break;
+      }
+
+      if (res.status === 429) {
+        const retryInfo = parseRetryInfo(errMsg);
+        if (retryInfo.isDailyLimit) {
+          let set = exhaustedDailyTtsModelsByKey.get(key);
+          if (!set) {
+            set = new Set<string>();
+            exhaustedDailyTtsModelsByKey.set(key, set);
+          }
+          set.add(model);
+          dailyLimitCount++;
+          if (retryInfo.humanWait) lastDailyWaitLabel = retryInfo.humanWait;
+          lastErrorMsg = `[${model}] 무료 일일 한도 초과${
+            retryInfo.humanWait ? ` (${retryInfo.humanWait} 후 초기화)` : ''
+          }`;
+          onProgress?.(
+            `${model} 무료 일일 한도 초과 — 대체 Gemini TTS 모델로 자동 전환합니다...`
+          );
+          break;
+        }
+
+        // 일시적 분당 호출 한도(RPM) — 대기 후 재시도
+        if (attempt < 2) {
+          const waitSec = Math.min(12, Math.max(3, Math.ceil(retryInfo.retrySec || 4)));
+          onProgress?.(
+            `요청 집중으로 ${waitSec}초 대기 후 자동 재시도 중... (${model}, ${attempt + 1}/2)`
+          );
+          await sleepMs(waitSec * 1000);
+          continue;
+        }
+        lastErrorMsg = `[${model}] 분당 호출 한도(429) 초과`;
+        break;
+      }
+
+      if ((res.status === 503 || res.status === 500) && attempt < 2) {
+        const waitSec = (attempt + 1) * 2;
+        onProgress?.(
+          `Google TTS 서버 혼잡 — ${waitSec}초 후 자동 재시도 중... (${model}, ${attempt + 1}/2)`
+        );
+        await sleepMs(waitSec * 1000);
+        continue;
+      }
+
+      lastErrorMsg = `[${model}] ${errMsg}`;
+      break;
     }
-    return joined;
   }
 
-  const errJson = await res.json().catch(() => ({}));
-  const errMsg = errJson?.error?.message || `HTTP ${res.status}`;
-  if (res.status === 400 && /API key|API_KEY_INVALID/i.test(errMsg)) {
-    throw new Error('유효하지 않은 Gemini API 키입니다.');
+  if (dailyLimitCount > 0 && dailyLimitCount >= candidates.length) {
+    throw new Error(
+      `Gemini 무료 TTS 일일 한도를 모두 사용했습니다${
+        lastDailyWaitLabel ? ` (${lastDailyWaitLabel} 후 초기화)` : ''
+      }. 같은 프로젝트·공유 키를 여러 명이 함께 쓰면 하루 한도가 빠르게 소진됩니다. 아래 [무료 브라우저 TTS로 바로 전환] 버튼을 누르시거나, 각자 개인 계정 API 키를 입력해 주세요.`
+    );
   }
 
-  throw new Error(`Gemini 원어민 TTS 호출 실패 [${FIXED_GEMINI_TTS_MODEL}]: ${errMsg}`);
+  if (attemptedCount > 0 && lastErrorMsg) {
+    throw new Error(`Gemini 원어민 TTS 호출 실패: ${lastErrorMsg}`);
+  }
+  throw new Error('사용 가능한 Gemini TTS 모델을 찾지 못했습니다.');
 }
 
 function concatPcmChunks(chunks: Float32Array[]): Float32Array {
@@ -902,6 +1277,39 @@ export async function synthesizeItemMp3(
   let introPcm: Float32Array | null = null;
   const mainChunks: Float32Array[] = [];
 
+  // 한국어 문항 번호·발문 안내 멘트 (무료 한국어 TTS 우선 → 실패 시에만 Gemini 폴백)
+  const trimmedPrompt = (item.questionPrompt || '').trim();
+  if (config.includeKoreanIntro && trimmedPrompt.length > 0) {
+    const introText = `${item.itemNo}번. ${trimmedPrompt}`;
+    try {
+      onProgress?.(`${item.itemNo}번 문항 발문 무료 한국어 TTS 생성 중...`);
+      const ko = await synthesizeFreeKoreanPcm(introText, config.speed, onProgress);
+      introPcm =
+        ko.sampleRate === sr
+          ? ko.pcm
+          : await resamplePcm(ko.pcm, ko.sampleRate, sr, 1.0);
+    } catch (koErr) {
+      if (apiKey.trim()) {
+        onProgress?.(
+          `${item.itemNo}번 무료 한국어 TTS 실패 — Gemini TTS로 대체 생성 중...`
+        );
+        introPcm = await callGeminiSingleOrDualTts(
+          apiKey,
+          [
+            {
+              text: introText,
+              style: 'calm, clear Korean listening exam announcer tone',
+            },
+          ],
+          [{ alias: 'Narrator', voiceName: config.geminiVoices.N || 'Kore' }],
+          onProgress
+        );
+      } else {
+        throw koErr;
+      }
+    }
+  }
+
   if (config.engine === 'gemini') {
     if (!apiKey.trim()) {
       throw new Error(
@@ -909,29 +1317,11 @@ export async function synthesizeItemMp3(
       );
     }
 
-    // 한국어 문항 번호 안내 멘트 옵션 (발문이 실제로 입력된 경우에만 생성)
-    const trimmedPrompt = (item.questionPrompt || '').trim();
-    if (config.includeKoreanIntro && trimmedPrompt.length > 0) {
-      onProgress?.(`${item.itemNo}번 문항 안내 멘트 생성 중 (${FIXED_GEMINI_TTS_MODEL})...`);
-      introPcm = await callGeminiSingleOrDualTts(
-        apiKey,
-        [
-          {
-            text: `${item.itemNo}번. ${trimmedPrompt}`,
-            style: 'calm, clear Korean listening exam announcer tone',
-          },
-        ],
-        [{ alias: 'Narrator', voiceName: config.geminiVoices.N || 'Kore' }]
-      );
-    }
-
     const voiceMap = assignVoices(segs, config.geminiVoices);
     const uniqueSpeakers = Array.from(new Set(segs.map((s) => s.spk)));
 
     if (uniqueSpeakers.length === 1) {
-      onProgress?.(
-        `${item.itemNo}번 문항 원어민 담화 음성 생성 중 (${FIXED_GEMINI_TTS_MODEL})...`
-      );
+      onProgress?.(`${item.itemNo}번 문항 원어민 담화 음성 생성 중...`);
       const spk = uniqueSpeakers[0];
       const fullScript = segs.map((s) => s.text).join(' ');
       const pcm = await callGeminiSingleOrDualTts(
@@ -943,13 +1333,12 @@ export async function synthesizeItemMp3(
               'clear, natural, and steady educational pace for secondary school English listening assessment',
           },
         ],
-        [{ alias: 'SpeakerA', voiceName: voiceMap[spk] || 'Kore' }]
+        [{ alias: 'SpeakerA', voiceName: voiceMap[spk] || 'Kore' }],
+        onProgress
       );
       mainChunks.push(pcm);
     } else if (uniqueSpeakers.length === 2) {
-      onProgress?.(
-        `${item.itemNo}번 문항 원어민 2인 대화 음성 생성 중 (${FIXED_GEMINI_TTS_MODEL})...`
-      );
+      onProgress?.(`${item.itemNo}번 문항 원어민 2인 대화 음성 생성 중...`);
       const [spk1, spk2] = uniqueSpeakers;
       const aliasMap: Record<string, string> = {
         [spk1]: 'SpeakerOne',
@@ -960,10 +1349,15 @@ export async function synthesizeItemMp3(
         speaker: aliasMap[s.spk],
         style: 'clear, natural conversational pace for English listening assessment',
       }));
-      const pcm = await callGeminiSingleOrDualTts(apiKey, turns, [
-        { alias: 'SpeakerOne', voiceName: voiceMap[spk1] || 'Puck' },
-        { alias: 'SpeakerTwo', voiceName: voiceMap[spk2] || 'Kore' },
-      ]);
+      const pcm = await callGeminiSingleOrDualTts(
+        apiKey,
+        turns,
+        [
+          { alias: 'SpeakerOne', voiceName: voiceMap[spk1] || 'Puck' },
+          { alias: 'SpeakerTwo', voiceName: voiceMap[spk2] || 'Kore' },
+        ],
+        onProgress
+      );
       mainChunks.push(pcm);
     } else {
       for (let i = 0; i < segs.length; i++) {
@@ -977,7 +1371,8 @@ export async function synthesizeItemMp3(
               style: 'clear, natural educational pace for English listening assessment',
             },
           ],
-          [{ alias: 'Speaker', voiceName: voiceMap[s.spk] || 'Kore' }]
+          [{ alias: 'Speaker', voiceName: voiceMap[s.spk] || 'Kore' }],
+          onProgress
         );
         mainChunks.push(pcm);
         if (s.pause > 0) {
@@ -993,7 +1388,7 @@ export async function synthesizeItemMp3(
     const mainEncoded = await encodePcm48kBlob(mainMerged, sr, config.speed);
     const chimeEncoded = chimePcm ? await encodePcm48kBlob(chimePcm, sr, 1.0) : undefined;
     const introEncoded = introPcm
-      ? await encodePcm48kBlob(introPcm, sr, config.speed)
+      ? await encodePcm48kBlob(introPcm, sr, 1.0)
       : undefined;
 
     const allChunks: Float32Array[] = [];
@@ -1022,7 +1417,7 @@ export async function synthesizeItemMp3(
     const englishSegs = segs.filter((s) => /[A-Za-z]/.test(s.text));
     if (englishSegs.length === 0) {
       throw new Error(
-        `${item.itemNo}번 문항 대본에 합성할 영어 문장이 없습니다. 브라우저 무료 TTS는 영어 대본만 지원하며, 한국어 안내 멘트는 Gemini 원어민 TTS 엔진을 사용해 주세요.`
+        `${item.itemNo}번 문항 대본에 합성할 영어 문장이 없습니다. 브라우저 무료 TTS(Kokoro)는 영어 대본 전용이며, 한국어 안내 멘트는 상단 [+ 안내 방송]을 이용해 주세요.`
       );
     }
 
@@ -1058,26 +1453,24 @@ export async function synthesizeItemMp3(
     const chimeEncoded = chimePcm
       ? await encodePcm48kBlob(chimePcm, sr, 1.0)
       : undefined;
+    const introEncoded = introPcm
+      ? await encodePcm48kBlob(introPcm, sr, 1.0)
+      : undefined;
 
     let fullEncoded = mainEncoded;
-    if (chimePcm) {
-      const chimeAtModelSr =
-        modelSr === sr ? chimePcm : await resamplePcmTo48k(chimePcm, sr, 1.0);
-      if (modelSr === sr) {
-        fullEncoded = await encodePcm48kBlob(
-          concatPcmChunks([chimeAtModelSr, mainMerged]),
-          modelSr,
-          1.0
-        );
-      } else {
-        const main48 = await resamplePcmTo48k(mainMerged, modelSr, 1.0);
-        const chime48 = await resamplePcmTo48k(chimePcm, sr, 1.0);
-        fullEncoded = await encodePcm48kBlob(
-          concatPcmChunks([chime48, main48]),
-          48000,
-          1.0
-        );
+    if (chimePcm || introPcm) {
+      const parts48: Float32Array[] = [];
+      if (chimePcm) {
+        parts48.push(await resamplePcmTo48k(chimePcm, sr, 1.0));
       }
+      if (introPcm) {
+        parts48.push(await resamplePcmTo48k(introPcm, sr, 1.0));
+        parts48.push(new Float32Array(Math.round(48000 * 1.4)));
+      }
+      parts48.push(
+        modelSr === 48000 ? mainMerged : await resamplePcmTo48k(mainMerged, modelSr, 1.0)
+      );
+      fullEncoded = await encodePcm48kBlob(concatPcmChunks(parts48), 48000, 1.0);
     }
 
     return {
@@ -1088,6 +1481,7 @@ export async function synthesizeItemMp3(
           ? '브라우저 원어민 신경망 TTS'
           : '브라우저 원어민 신경망 TTS (WAV)',
       chimeBlob: chimeEncoded?.blob,
+      introBlob: introEncoded?.blob,
       mainBlob: mainEncoded.blob,
     };
   }
@@ -1095,7 +1489,8 @@ export async function synthesizeItemMp3(
 
 export interface TimelineAudioClipEntry {
   label: string;
-  audioBlob: Blob;
+  audioBlob?: Blob;
+  silenceDurationSec?: number;
   gapAfterSec: number;
   trimStartSec?: number;
   trimEndSec?: number;
@@ -1229,6 +1624,28 @@ export async function buildTimelineExamMp3(
   try {
     for (let i = 0; i < entries.length; i++) {
       const entry = entries[i];
+
+      // 순수 무음 대기(Pause) 클립 처리 (최대 3분 = 180초)
+      if (entry.silenceDurationSec && entry.silenceDurationSec > 0 && !entry.audioBlob) {
+        const dur = Math.max(0.5, Math.min(180, entry.silenceDurationSec));
+        segments48k.push(new Float32Array(Math.round(dur * 48000)));
+        const gapSec = entry.gapAfterSec;
+        if (i < entries.length - 1 && gapSec > 0) {
+          if (gapEndCue !== 'none' && gapSec >= 2.5) {
+            const cuePcm = createGapCuePcm(48000, gapEndCue);
+            const leadSamples = Math.max(0, Math.round(48000 * (gapSec - 1.5)) - cuePcm.length);
+            const tailSamples = Math.max(0, Math.round(48000 * gapSec) - leadSamples - cuePcm.length);
+            if (leadSamples > 0) segments48k.push(new Float32Array(leadSamples));
+            segments48k.push(cuePcm);
+            if (tailSamples > 0) segments48k.push(new Float32Array(tailSamples));
+          } else {
+            segments48k.push(new Float32Array(Math.round(48000 * gapSec)));
+          }
+        }
+        continue;
+      }
+
+      if (!entry.audioBlob) continue;
       onProgress?.(`${entry.label} 디코딩 및 편집 반영 중 (${i + 1}/${entries.length})...`);
       const arrBuf = await entry.audioBlob.arrayBuffer();
       const decoded = await audioCtx.decodeAudioData(arrBuf.slice(0));
@@ -1349,26 +1766,132 @@ export async function synthesizeKoreanIntroMp3(
   if (!trimmed) {
     throw new Error('발문 내용이 비어 있습니다. 발문을 입력한 뒤 음성을 생성해 주세요.');
   }
-  if (!apiKey.trim()) {
-    throw new Error(
-      '한국어 발문 안내 음성을 생성하려면 상단 [API 키 설정]에 Gemini API 키를 입력해 주세요.'
+
+  const fullText = `${itemNo}번. ${trimmed}`;
+  let pcm: Float32Array;
+  let sampleRate = 24000;
+
+  try {
+    onProgress?.(`${itemNo}번 문항 발문 무료 한국어 TTS 생성 중...`);
+    const ko = await synthesizeFreeKoreanPcm(fullText, config.speed, onProgress);
+    pcm = ko.pcm;
+    sampleRate = ko.sampleRate;
+  } catch (koErr) {
+    if (!apiKey.trim()) {
+      throw new Error(
+        koErr instanceof Error
+          ? koErr.message
+          : '무료 한국어 TTS 생성에 실패했습니다. 잠시 후 다시 시도하거나 API 키를 설정해 주세요.'
+      );
+    }
+    onProgress?.(`${itemNo}번 무료 한국어 TTS 실패 — Gemini TTS로 대체 생성 중...`);
+    pcm = await callGeminiSingleOrDualTts(
+      apiKey,
+      [
+        {
+          text: fullText,
+          style: 'calm, clear Korean listening exam announcer tone',
+        },
+      ],
+      [{ alias: 'Narrator', voiceName: config.geminiVoices.N || 'Kore' }],
+      onProgress
     );
+    sampleRate = 24000;
   }
 
-  onProgress?.(`${itemNo}번 문항 발문 안내 음성 생성 중 (${FIXED_GEMINI_TTS_MODEL})...`);
-  const pcm = await callGeminiSingleOrDualTts(
-    apiKey,
-    [
-      {
-        text: `${itemNo}번. ${trimmed}`,
-        style: 'calm, clear Korean listening exam announcer tone',
-      },
-    ],
-    [{ alias: 'Narrator', voiceName: config.geminiVoices.N || 'Kore' }]
-  );
-
   onProgress?.(`${itemNo}번 발문 음성 MP3 인코딩 중...`);
-  return encodePcm48kBlob(pcm, 24000, config.speed);
+  return encodePcm48kBlob(pcm, sampleRate, 1.0);
+}
+
+/**
+ * 시작/종료/중간 자유 안내 방송 음성을 생성합니다 (문항 번호를 강제로 붙이지 않음).
+ * - 한국어 포함 시 무료 한국어 TTS(Supertonic)를 우선 사용하여 API 한도를 소모하지 않습니다.
+ * - 영어 전용일 때는 선택 엔진(Kokoro/Gemini)을 사용하며 Gemini 한도 초과 시 Kokoro로 폴백합니다.
+ */
+export async function synthesizeAnnouncementMp3(
+  scriptText: string,
+  config: TtsConfig,
+  apiKey: string,
+  options?: { includeChime?: boolean },
+  onProgress?: (msg: string) => void
+): Promise<{ blob: Blob; ext: '.mp3' | '.wav' }> {
+  const trimmed = scriptText.trim();
+  if (!trimmed) {
+    throw new Error('안내 방송 멘트를 입력해 주세요.');
+  }
+
+  const hasKorean = /[가-힣]/.test(trimmed);
+  let speechPcm: Float32Array;
+  let speechSr = 24000;
+
+  if (hasKorean) {
+    try {
+      const ko = await synthesizeFreeKoreanPcm(trimmed, config.speed, onProgress);
+      speechPcm = ko.pcm;
+      speechSr = ko.sampleRate;
+    } catch (koErr) {
+      if (!apiKey.trim()) {
+        throw koErr;
+      }
+      onProgress?.('무료 한국어 TTS 실패 — Gemini TTS로 안내 멘트 대체 생성 중...');
+      speechPcm = await callGeminiSingleOrDualTts(
+        apiKey,
+        [
+          {
+            text: trimmed,
+            style: 'calm, clear Korean listening exam announcer tone',
+          },
+        ],
+        [{ alias: 'Narrator', voiceName: config.geminiVoices.N || 'Kore' }],
+        onProgress
+      );
+      speechSr = 24000;
+    }
+  } else if (config.engine === 'gemini' && apiKey.trim()) {
+    try {
+      onProgress?.('안내 방송 음성 생성 중 (Gemini TTS)...');
+      speechPcm = await callGeminiSingleOrDualTts(
+        apiKey,
+        [
+          {
+            text: trimmed,
+            style: 'calm, clear educational exam announcer tone',
+          },
+        ],
+        [{ alias: 'Narrator', voiceName: config.geminiVoices.N || 'Kore' }],
+        onProgress
+      );
+      speechSr = 24000;
+    } catch {
+      onProgress?.('Gemini TTS 실패 — 무료 원어민 TTS(Kokoro)로 자동 전환 중...');
+      const tts = await loadKokoroEngine(onProgress);
+      const out = await tts.generate(trimmed, {
+        voice: config.browserVoices.N || 'af_sarah',
+        speed: config.speed,
+      });
+      speechSr = out.sampling_rate || 24000;
+      speechPcm = out.audio instanceof Float32Array ? out.audio : Float32Array.from(out.audio);
+    }
+  } else {
+    const tts = await loadKokoroEngine(onProgress);
+    onProgress?.('안내 방송 무료 원어민 음성 합성 중...');
+    const out = await tts.generate(trimmed, {
+      voice: config.browserVoices.N || 'af_sarah',
+      speed: config.speed,
+    });
+    speechSr = out.sampling_rate || 24000;
+    speechPcm = out.audio instanceof Float32Array ? out.audio : Float32Array.from(out.audio);
+  }
+
+  const parts48: Float32Array[] = [];
+  if (options?.includeChime) {
+    parts48.push(await resamplePcmTo48k(createExamChimePcm(24000), 24000, 1.0));
+  }
+  parts48.push(
+    speechSr === 48000 ? speechPcm : await resamplePcmTo48k(speechPcm, speechSr, 1.0)
+  );
+  onProgress?.('안내 방송 MP3 인코딩 중...');
+  return encodePcm48kBlob(concatPcmChunks(parts48), 48000, 1.0);
 }
 
 /**

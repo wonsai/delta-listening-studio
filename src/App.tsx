@@ -34,7 +34,11 @@ import { Step1TypeGrade } from './components/Step1TypeGrade';
 import { Step2Parameters } from './components/Step2Parameters';
 import { Step3Editor } from './components/Step3Editor';
 import { Step4HwpxExport } from './components/Step4HwpxExport';
-import { Step5AudioStudio } from './components/Step5AudioStudio';
+import {
+  AudioStudioPersistedState,
+  Step5AudioStudio,
+  createInitialAudioStudioState,
+} from './components/Step5AudioStudio';
 import { ManualWebAssistModal } from './components/ManualWebAssistModal';
 
 const SUPPORT_MODE_SESSION_KEY = 'delta_support_team_mode';
@@ -309,6 +313,9 @@ export const App: React.FC = () => {
 
   const [combinedBlob, setCombinedBlob] = useState<Blob | null>(null);
   const [combinedUrl, setCombinedUrl] = useState<string | null>(null);
+  const [audioStudioState, setAudioStudioState] = useState<AudioStudioPersistedState>(() =>
+    createInitialAudioStudioState()
+  );
 
   const handleSetCombinedAudio = (blob: Blob | null) => {
     setCombinedUrl((prevUrl) => {
@@ -907,6 +914,16 @@ export const App: React.FC = () => {
       }
       revokeItemAudioUrls(items);
       handleSetCombinedAudio(null);
+      audioStudioState.customClips.forEach((c) => {
+        if (c.audioUrl) {
+          try {
+            URL.revokeObjectURL(c.audioUrl);
+          } catch {
+            // ignore revoke errors
+          }
+        }
+      });
+      setAudioStudioState(createInitialAudioStudioState());
       if (parsed.params) {
         setParams((prev) => ({ ...prev, ...parsed.params }));
       }
@@ -1183,6 +1200,8 @@ export const App: React.FC = () => {
             onSetCombinedAudio={handleSetCombinedAudio}
             onBack={() => setAudioStep(1)}
             audioOnlyMode
+            persistedStudioState={audioStudioState}
+            onPersistStudioState={setAudioStudioState}
           />
         )}
 
@@ -1260,6 +1279,8 @@ export const App: React.FC = () => {
             combinedBlob={combinedBlob}
             onSetCombinedAudio={handleSetCombinedAudio}
             onBack={() => setCurrentStep(4)}
+            persistedStudioState={audioStudioState}
+            onPersistStudioState={setAudioStudioState}
           />
         )}
       </main>

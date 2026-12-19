@@ -277,8 +277,14 @@ export const AudioScriptBuilder: React.FC<AudioScriptBuilderProps> = ({
         ctrl.signal
       );
 
-      // 기존에 내용이 비어 있는 초기 빈 대본만 있었다면 교체, 실제 대본이 있으면 뒤에 누적
-      const meaningfulExisting = items.filter((it) => it.transcript.trim().length > 0);
+      // 기존에 내용이 비어 있는 초기 빈 대본만 있었다면 교체, 실제 대본/음원이 있으면 뒤에 누적
+      const meaningfulExisting = items.filter(
+        (it) =>
+          it.transcript.trim().length > 0 ||
+          Boolean(it.audioBlob) ||
+          Boolean(it.audioIntroBlob) ||
+          Boolean(it.audioChimeBlob)
+      );
       const merged = renumber([...meaningfulExisting, ...created]);
       onChangeItems(merged);
       setActiveIdx(meaningfulExisting.length);
