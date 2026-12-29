@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vite';
+import { defineConfig, normalizePath } from 'vite';
 import react from '@vitejs/plugin-react';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -15,7 +15,8 @@ const swaps = new Map(
     ['src/services/localTts.ts', 'localTts.ts'],
     ['src/components/ApiKeyModal.tsx', 'emptyModals.ts'],
     ['src/components/ManualWebAssistModal.tsx', 'emptyModals.ts'],
-  ].map(([from, to]) => [path.join(root, from), at(to)])
+  // Vite는 Windows에서도 경로를 '/'로 다루므로 같은 표기로 맞춥니다.
+  ].map(([from, to]) => [normalizePath(path.join(root, from)), normalizePath(at(to))])
 );
 
 const offline = () => ({
@@ -24,7 +25,8 @@ const offline = () => ({
   async resolveId(source, importer, options) {
     if (!importer || !source.startsWith('.')) return null;
     const r = await this.resolve(source, importer, { ...options, skipSelf: true });
-    return r && swaps.has(r.id) ? swaps.get(r.id) : null;
+    const id = r && normalizePath(r.id.split('?')[0]);
+    return id && swaps.has(id) ? swaps.get(id) : null;
   },
   // 외부 라이브러리에 들어 있는 원격 기본 주소도 내장 경로로 바꿉니다.
   transform(code, id) {
