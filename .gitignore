@@ -5,6 +5,7 @@ dist/
 .DS_Store
 .env
 .env.*
+desktop/llm
 desktop/models/
 desktop/app/
 desktop/release/

@@ -37,8 +37,8 @@ export interface DeltaDesktopApi {
 
 export interface LlmStatus {
   status: 'ok';
-  /** 사용자가 지정한 모델 파일. verified는 권장 모델과 해시가 일치함을 뜻합니다. */
-  model: { name: string; bytes: number; verified: boolean } | null;
+  /** 사용 중인 모델 파일. bundled는 설치할 때 함께 들어간 내장 모델, verified는 권장 모델과 일치함을 뜻합니다. */
+  model: { name: string; bytes: number; verified: boolean; bundled: boolean } | null;
   recommended: { name: string; url: string; bytes: number };
 }
 

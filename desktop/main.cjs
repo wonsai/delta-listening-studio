@@ -4,6 +4,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { Readable } = require('node:stream');
 const vault = require('./vault.cjs');
+const net = require('./net.cjs');
+const update = require('./update.cjs');
+const { spawn } = require('node:child_process');
 
 const ORIGIN = 'app://delta';
 const APP_DIR = path.join(__dirname, 'app');
@@ -174,19 +177,33 @@ const readSettings = () => {
 };
 const llm = { proc: null, ready: null, jobs: new Map(), idle: null };
 
+const writeSettings = (patch) => {
+  fs.mkdirSync(path.dirname(settingsFile()), { recursive: true });
+  fs.writeFileSync(settingsFile(), JSON.stringify({ ...readSettings(), ...patch }, null, 2));
+};
+// 설치할 때 함께 들어가는 내장 AI 모델
+const BUNDLED_LLM = path.join(app.isPackaged ? process.resourcesPath : __dirname, 'llm', RECOMMENDED_LLM.file);
+
 function llmModel() {
   const dev = !app.isPackaged && process.env.DELTA_LLM_MODEL;
   const s = readSettings();
-  const file = dev || s.llmModelPath;
-  if (!file || !fs.existsSync(file)) return null;
-  return { file, verified: dev ? false : s.llmModelSha256 === RECOMMENDED_LLM.sha256 };
+  if (dev && fs.existsSync(dev)) return { file: dev, verified: false, bundled: false };
+  // 사용자가 다른 모델을 직접 골랐다면 그것을, 아니면 내장 모델을 씁니다.
+  if (s.llmModelPath && fs.existsSync(s.llmModelPath)) {
+    return { file: s.llmModelPath, verified: s.llmModelSha256 === RECOMMENDED_LLM.sha256, bundled: false };
+  }
+  if (fs.existsSync(BUNDLED_LLM)) {
+    // 설치 파일을 합칠 때 SHA-256을 확인하므로 여기서는 크기만 봅니다.
+    return { file: BUNDLED_LLM, verified: fs.statSync(BUNDLED_LLM).size === RECOMMENDED_LLM.bytes, bundled: true };
+  }
+  return null;
 }
 
 function llmStatus() {
   const m = llmModel();
   return {
     status: 'ok',
-    model: m && { name: path.basename(m.file), bytes: fs.statSync(m.file).size, verified: m.verified },
+    model: m && { name: path.basename(m.file), bytes: fs.statSync(m.file).size, verified: m.verified, bundled: m.bundled },
     recommended: { name: RECOMMENDED_LLM.file, url: RECOMMENDED_LLM.page, bytes: RECOMMENDED_LLM.bytes },
   };
 }
@@ -237,15 +254,6 @@ function startLlm() {
   return llm.ready;
 }
 
-const sha256File = (file) =>
-  new Promise((resolve, reject) => {
-    const h = crypto.createHash('sha256');
-    fs.createReadStream(file, { highWaterMark: 4 << 20 })
-      .on('data', (d) => h.update(d))
-      .on('end', () => resolve(h.digest('hex')))
-      .on('error', reject);
-  });
-
 handle('llm:status', llmStatus);
 
 handle('llm:chooseModel', async () => {
@@ -265,10 +273,9 @@ handle('llm:chooseModel', async () => {
   }
   const size = fs.statSync(file).size;
   // 권장 모델과 크기가 같을 때만 해시를 계산해 변조·손상 여부를 확인합니다.
-  const sha = size === RECOMMENDED_LLM.bytes ? await sha256File(file) : '';
+  const sha = size === RECOMMENDED_LLM.bytes ? await net.sha256File(file) : '';
   stopLlm();
-  fs.mkdirSync(path.dirname(settingsFile()), { recursive: true });
-  fs.writeFileSync(settingsFile(), JSON.stringify({ ...readSettings(), llmModelPath: file, llmModelSha256: sha }, null, 2));
+  writeSettings({ llmModelPath: file, llmModelSha256: sha });
   return llmStatus();
 });
 
@@ -308,6 +315,92 @@ handle('llm:cancel', (id) => {
 });
 
 app.on('will-quit', stopLlm);
+
+// ── 업데이트: 프로그램이 인터넷에 접속하는 유일한 기능입니다. 대본 등 사용자 자료는 보내지 않습니다.
+const upd = { busy: false };
+const autoCheckEnabled = () => readSettings().autoUpdateCheck !== false;
+
+function showProgress(text, fraction) {
+  if (!win) return;
+  win.setProgressBar(fraction == null ? -1 : Math.min(1, Math.max(0, fraction)));
+  win.setTitle(text ? `DELTA 출제스튜디오 오프라인 - ${text}` : 'DELTA 출제스튜디오 오프라인');
+}
+
+async function checkForUpdate({ manual }) {
+  if (upd.busy) return;
+  upd.busy = true;
+  try {
+    let info;
+    try {
+      info = update.validateManifest(await net.getJson(update.MANIFEST_URL, { hosts: update.HOSTS }));
+    } catch (e) {
+      if (manual) {
+        await dialog.showMessageBox(win, {
+          type: 'info',
+          title: '업데이트 확인',
+          message: e.status === 404 ? '배포된 업데이트가 없습니다.' : '업데이트를 확인하지 못했습니다.',
+          detail: e.status === 404 ? `현재 버전 ${app.getVersion()}` : net.explain(e),
+        });
+      }
+      return;
+    }
+    if (!update.isNewer(info.version, app.getVersion())) {
+      if (manual) {
+        await dialog.showMessageBox(win, { type: 'info', title: '업데이트 확인', message: `최신 버전입니다. (${app.getVersion()})` });
+      }
+      return;
+    }
+    const ask = await dialog.showMessageBox(win, {
+      type: 'info',
+      title: '업데이트',
+      message: `새 버전 ${info.version}이 있습니다. (현재 ${app.getVersion()})`,
+      detail: `${info.notes ? `${info.notes}\n\n` : ''}설치 파일(${Math.round(info.bytes / 1e6)}MB)을 내려받습니다. 내려받는 동안 계속 작업할 수 있습니다.`,
+      buttons: ['지금 업데이트', '나중에'],
+      defaultId: 0,
+      cancelId: 1,
+    });
+    if (ask.response !== 0) return;
+
+    const dir = path.join(app.getPath('temp'), 'delta-studio-update');
+    fs.mkdirSync(dir, { recursive: true });
+    const dest = path.join(dir, info.file);
+    try {
+      if (!(fs.existsSync(dest) && (await net.sha256File(dest)) === info.sha256)) {
+        fs.rmSync(dest, { force: true });
+        await net.download({
+          url: info.url,
+          hosts: update.HOSTS,
+          dest,
+          bytes: info.bytes,
+          sha256: info.sha256,
+          onProgress: (p) =>
+            showProgress(p.phase === 'verify' ? '업데이트 파일 검증 중' : `업데이트 내려받는 중 ${Math.floor((p.done / p.total) * 100)}%`, p.done / p.total),
+        });
+      }
+    } catch (e) {
+      showProgress('', null);
+      await dialog.showMessageBox(win, { type: 'error', title: '업데이트', message: '업데이트를 내려받지 못했습니다.', detail: net.explain(e) });
+      return;
+    }
+    showProgress('', null);
+    const go = await dialog.showMessageBox(win, {
+      type: 'question',
+      title: '업데이트',
+      message: `버전 ${info.version} 설치를 시작할까요?`,
+      detail: '프로그램이 닫히고 설치 창이 열립니다. 저장하지 않은 작업은 사라지므로, 먼저 [암호화 저장]과 MP3 저장을 해 주세요.',
+      buttons: ['지금 설치', '나중에'],
+      defaultId: 1,
+      cancelId: 1,
+    });
+    if (go.response !== 0) return;
+    spawn(dest, [], { detached: true, stdio: 'ignore' }).unref();
+    allowClose = true;
+    app.quit();
+  } finally {
+    upd.busy = false;
+  }
+}
+
 
 function createWindow(ses) {
   win = new BrowserWindow({
@@ -400,6 +493,30 @@ if (!selfTestArg && !app.requestSingleInstanceLock()) {
           ],
         },
         {
+          label: '도움말',
+          submenu: [
+            { label: '업데이트 확인...', enabled: app.isPackaged, click: () => void checkForUpdate({ manual: true }) },
+            {
+              label: '시작할 때 업데이트 자동 확인 (인터넷 사용)',
+              type: 'checkbox',
+              checked: autoCheckEnabled(),
+              click: (item) => writeSettings({ autoUpdateCheck: item.checked }),
+            },
+            { type: 'separator' },
+            {
+              label: '버전 정보',
+              click: () =>
+                void dialog.showMessageBox(win, {
+                  type: 'info',
+                  title: '버전 정보',
+                  message: `DELTA 출제스튜디오 오프라인 ${app.getVersion()}`,
+                  detail:
+                    '대본 작성, 음성 합성, AI 대본 생성은 모두 이 PC 안에서만 실행됩니다.\n인터넷은 업데이트 확인과 내려받기에만 쓰며, 그때도 대본이나 파일 내용은 보내지 않습니다.',
+                }),
+            },
+          ],
+        },
+        {
           label: '보기',
           submenu: [
             { role: 'zoomIn', label: '확대', accelerator: 'CmdOrCtrl+=' }, { role: 'zoomOut', label: '축소' },
@@ -415,5 +532,6 @@ if (!selfTestArg && !app.requestSingleInstanceLock()) {
     ses.protocol.handle('app', serve);
     await createWindow(ses);
     if (selfTestArg) await runSelfTest();
+    else if (app.isPackaged && autoCheckEnabled()) setTimeout(() => void checkForUpdate({ manual: false }), 8000);
   });
 }

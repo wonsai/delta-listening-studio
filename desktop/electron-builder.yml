@@ -7,6 +7,8 @@ files:
   - preload.cjs
   - vault.cjs
   - llm-worker.mjs
+  - net.cjs
+  - update.cjs
   - models.lock.json
   - app/**
   # 내장 AI 실행 라이브러리(node-llama-cpp)와 그 의존성만 포함합니다. CPU 전용 실행 파일만 넣습니다.
