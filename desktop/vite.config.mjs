@@ -48,6 +48,8 @@ const offline = () => ({
   closeBundle() {
     // wasmPaths로 /ort/ 를 지정하므로 Vite가 복사한 중복 wasm은 지웁니다.
     const assets = path.join(here, 'app/assets');
+    // 워커 번들이 먼저 끝날 때는 아직 폴더가 없습니다.
+    if (!fs.existsSync(assets)) return;
     for (const f of fs.readdirSync(assets)) if (/^ort-wasm.*\.wasm$/.test(f)) fs.rmSync(path.join(assets, f));
     const src = path.join(here, 'node_modules/onnxruntime-web/dist');
     const dest = path.join(here, 'app/ort');

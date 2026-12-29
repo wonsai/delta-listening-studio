@@ -1,7 +1,7 @@
 {
   "name": "delta-studio-offline",
   "productName": "DELTA Studio Offline",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "DELTA 영어 듣기 평가 지원 스튜디오 - 완전 오프라인 Windows 버전",
   "author": "DELTA",

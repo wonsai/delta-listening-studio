@@ -36,7 +36,8 @@ let supertonic: Promise<Supertonic3> | null = null;
 function loadKokoro(progress: (m: string) => void): Promise<KokoroTTS> {
   if (!kokoro) {
     progress('내장 영어 음성 모델을 불러오는 중...');
-    kokoro = KokoroTTS.from_pretrained('kokoro', { dtype: 'q8', device: 'wasm' });
+    // 압축판(q8)보다 음질이 좋고 CPU에서 더 빠른 원본 정밀도(fp32) 모델을 씁니다.
+    kokoro = KokoroTTS.from_pretrained('kokoro', { dtype: 'fp32', device: 'wasm' });
     kokoro.catch(() => (kokoro = null));
   }
   return kokoro;
