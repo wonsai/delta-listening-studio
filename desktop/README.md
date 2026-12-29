@@ -29,11 +29,9 @@
 
 ## 업데이트 배포
 
-1. `desktop/package.json`의 `version`을 올리고 커밋합니다.
-2. `offline-v<버전>` 태그를 올리면 GitHub Actions가 Windows에서 설치 파일을 만들고 자체 점검한 뒤 릴리스로 공개합니다.
-3. 설치된 프로그램은 릴리스의 `latest.json`(버전, 크기, SHA-256)을 읽어 더 높은 버전일 때만 알립니다.
+이 프로그램은 저장소 주인이 직접 배포합니다. GitHub Actions는 빌드와 자체 점검만 하고, 설치 파일을 올리거나 릴리스로 공개하지 않습니다.
 
-코드 서명이 없으므로 업데이트의 신뢰는 GitHub 계정과 HTTPS에 달려 있습니다. GitHub 계정에는 2단계 인증을 켜 두세요.
+프로그램의 [도움말 > 업데이트 확인]은 이 저장소의 GitHub 릴리스(`latest.json`)를 읽도록 만들어져 있어서, 릴리스를 공개하지 않는 동안에는 "배포된 업데이트가 없습니다"로 끝납니다. 릴리스를 직접 올릴 때는 `node scripts/make-update-manifest.mjs`로 `latest.json`을 만들어 `offline-v<버전>` 릴리스에 설치 파일과 함께 올립니다.
 
 ## 만들기 (이때만 인터넷 필요, Node.js 22)
 
