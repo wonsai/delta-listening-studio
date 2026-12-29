@@ -1,0 +1,26 @@
+{
+  "name": "delta-studio-offline",
+  "productName": "DELTA Studio Offline",
+  "version": "1.0.0",
+  "private": true,
+  "description": "DELTA 영어 듣기 평가 지원 스튜디오 - 완전 오프라인 Windows 버전",
+  "author": "DELTA",
+  "main": "main.cjs",
+  "scripts": {
+    "models": "node scripts/fetch-models.mjs",
+    "build": "cd .. && tsc -p desktop/tsconfig.json && vite build -c desktop/vite.config.mjs && node desktop/scripts/check-bundle.mjs",
+    "start": "electron .",
+    "test": "node --test test/vault.test.cjs",
+    "dist": "npm run build && electron-builder --win --publish never",
+    "e2e": "node test/e2e.mjs"
+  },
+  "devDependencies": {
+    "@fontsource/nanum-gothic": "6.0.0",
+    "@huggingface/transformers": "3.8.1",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "kokoro-js": "1.2.1",
+    "onnxruntime-web": "1.22.0-dev.20250409-89f8206ba4",
+    "playwright-core": "1.66.1"
+  }
+}

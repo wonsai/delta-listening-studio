@@ -1,3 +1,4 @@
+import { OFFLINE } from '../edition';
 import React, { useMemo, useState } from 'react';
 import {
   Plus,
@@ -133,7 +134,9 @@ export const Step3Editor: React.FC<Step3Props> = ({
           현재 출제된 문항이 없습니다.
         </p>
         <p className="text-xs text-slate-500">
-          직접 문항을 출제하여 편집하거나, 2단계에서 AI로 문항을 자동 출제할 수 있습니다.
+          {OFFLINE
+            ? '아래 버튼으로 첫 문항을 만들어 대본과 보기를 입력하세요.'
+            : '직접 문항을 출제하여 편집하거나, 2단계에서 AI로 문항을 자동 출제할 수 있습니다.'}
         </p>
         <div className="flex flex-wrap justify-center gap-3">
           <button
@@ -148,7 +151,7 @@ export const Step3Editor: React.FC<Step3Props> = ({
             onClick={onBack}
             className="px-5 py-2.5 rounded-xl text-sm font-bold bg-[#09396A] hover:bg-[#0c4b8a] text-white transition"
           >
-            2단계에서 AI 자동 출제하기
+            {OFFLINE ? '2단계로 돌아가기' : '2단계에서 AI 자동 출제하기'}
           </button>
         </div>
       </div>
@@ -354,7 +357,7 @@ export const Step3Editor: React.FC<Step3Props> = ({
                 <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
                 <span>{auditProgressText || '일괄 검수 진행 중...'}</span>
               </div>
-            ) : (
+            ) : OFFLINE ? null : (
               <button
                 type="button"
                 disabled={busyAny}
@@ -592,6 +595,7 @@ export const Step3Editor: React.FC<Step3Props> = ({
                     : '학생 시점 미리보기 (대본 숨김)'}
                 </button>
 
+{!OFFLINE && (
                 <button
                   type="button"
                   disabled={busyAny}
@@ -609,6 +613,7 @@ export const Step3Editor: React.FC<Step3Props> = ({
                     ? 'AI 원어민 구어체 정밀 감수'
                     : 'AI 원어민·타당도 자동 교정'}
                 </button>
+)}
               </div>
             </div>
 
@@ -616,15 +621,16 @@ export const Step3Editor: React.FC<Step3Props> = ({
             {currentReport.flaggedVocab.length > 0 && (
               <div className="bg-white/90 rounded-xl p-3 border border-amber-200/80 space-y-1.5">
                 <div className="text-[11px] font-extrabold text-amber-900">
-                  구어체 부적합 · 듣기 난이도 초과 의심 어휘 (클릭하면 해당 어휘만 쉬운 일상 구어로 교체 요청)
+                  구어체 부적합 · 듣기 난이도 초과 의심 어휘{OFFLINE ? '' : ' (클릭하면 해당 어휘만 쉬운 일상 구어로 교체 요청)'}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {currentReport.flaggedVocab.map((fv) => (
                     <button
                       key={fv.word}
                       type="button"
-                      disabled={busyAny}
+                      disabled={busyAny && !OFFLINE}
                       onClick={() =>
+                        !OFFLINE &&
                         triggerQuickRefine(
                           `대본에서 "${fv.word}" 표현이 듣기 수준에 비해 어색하거나 어렵습니다. ${
                             fv.suggestion
@@ -788,6 +794,7 @@ export const Step3Editor: React.FC<Step3Props> = ({
           )}
 
           {/* 2) AI 단일 문항 다듬기 / 재출제 바 */}
+{!OFFLINE && (
           <div className="bg-gradient-to-r from-[#F4F8FD] to-indigo-50/60 rounded-2xl border border-[#357DC7]/30 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
               <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#09396A]">
@@ -852,6 +859,7 @@ export const Step3Editor: React.FC<Step3Props> = ({
               </button>
             </div>
           </div>
+)}
 
           {/* 3) 핵심 문항 편집 시트 (대본 → 발문·보기 → 모범답안·채점기준 우선 배치!) */}
           <div className="bg-white rounded-2xl border border-slate-300 p-5 sm:p-7 shadow-sm space-y-5">
@@ -1236,6 +1244,7 @@ export const Step3Editor: React.FC<Step3Props> = ({
                           <label className="block text-xs font-bold text-slate-700">
                             5지선다 선택지 (①~⑤) 및 정답 지정 (라디오 버튼 클릭으로 정답 선택)
                           </label>
+                          {!OFFLINE && (
                           <div className="flex flex-wrap items-center gap-1.5">
                             <button
                               type="button"
@@ -1264,6 +1273,7 @@ export const Step3Editor: React.FC<Step3Props> = ({
                               보기를 한국어로 변환
                             </button>
                           </div>
+                          )}
                         </div>
                         {choiceIndices.map((oIdx) => {
                           const choiceNum = oIdx + 1;

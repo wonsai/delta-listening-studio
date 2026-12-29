@@ -1,3 +1,4 @@
+import { OFFLINE } from '../edition';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -3006,7 +3007,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                 음성 합성 엔진 · 원어민 성우 · 호흡 설정
               </h3>
               <p className="text-[11px] text-slate-500">
-                현재 엔진: {ttsConfig.engine === 'gemini' ? 'Gemini 원어민 멀티화자 TTS' : '브라우저 무료 신경망 TTS (Kokoro)'} · 속도 {ttsConfig.speed.toFixed(2)}x · 호흡 {ttsConfig.pauseLine.toFixed(1)}초
+                현재 엔진: {ttsConfig.engine === 'gemini' ? 'Gemini 원어민 멀티화자 TTS' : OFFLINE ? '내장 음성 (오프라인)' : '브라우저 무료 신경망 TTS (Kokoro)'} · 속도 {ttsConfig.speed.toFixed(2)}x · 호흡 {ttsConfig.pauseLine.toFixed(1)}초
               </p>
             </div>
           </div>
@@ -3019,6 +3020,11 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
 
         {showVoiceSettings && (
           <div className="p-5 space-y-4">
+{OFFLINE ? (
+              <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-900 leading-relaxed">
+                <strong>내장 음성</strong>을 사용합니다. 대본은 이 PC 안에서만 처리되며 인터넷으로 전송되지 않습니다. 영어 성우는 Kokoro와 Supertonic 3 중에서 고를 수 있습니다.
+              </p>
+            ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <button
                 type="button"
@@ -3104,6 +3110,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                 )}
               </button>
             </div>
+            )}
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <div>
@@ -3163,7 +3170,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                   한국어 안내 음성 설정 (문항 발문·안내 방송)
                 </div>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-indigo-200 text-indigo-800">
-                  무료 한국어 TTS(Supertonic) · Gemini 한도 미사용
+                  {OFFLINE ? '내장 Supertonic 3' : '무료 한국어 TTS(Supertonic) · Gemini 한도 미사용'}
                 </span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -3274,7 +3281,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                   className="rounded text-[#357DC7]"
                 />
                 <span className="font-semibold">
-                  한국어 문항 번호·발문 내레이션 포함 (무료 한국어 TTS · Gemini 한도 소모 없음)
+                  한국어 문항 번호·발문 내레이션 포함{OFFLINE ? '' : ' (무료 한국어 TTS · Gemini 한도 소모 없음)'}
                 </span>
               </label>
             </div>
@@ -3881,7 +3888,11 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                 </label>
 
                 <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs text-emerald-800 font-medium leading-relaxed">
-                  한국어 안내 멘트는 <strong>무료 한국어 TTS(Supertonic)</strong>로 생성되어 Gemini API 일일 한도를 소모하지 않습니다.
+                  {OFFLINE ? (
+<>한국어 안내 멘트는 <strong>내장 Supertonic 3</strong>로 생성됩니다.</>
+) : (
+<>한국어 안내 멘트는 <strong>무료 한국어 TTS(Supertonic)</strong>로 생성되어 Gemini API 일일 한도를 소모하지 않습니다.</>
+)}
                 </div>
 
                 <div className="rounded-xl bg-indigo-50/70 border border-indigo-100 p-3 space-y-2.5">
@@ -4197,7 +4208,11 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                 </div>
 
                 <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs text-emerald-800 font-medium">
-                  한국어 발문 음성은 <strong>무료 한국어 TTS(Supertonic)</strong>로 생성되어 Gemini API 일일 한도를 소모하지 않습니다.
+                  {OFFLINE ? (
+<>한국어 발문 음성은 <strong>내장 Supertonic 3</strong>로 생성됩니다.</>
+) : (
+<>한국어 발문 음성은 <strong>무료 한국어 TTS(Supertonic)</strong>로 생성되어 Gemini API 일일 한도를 소모하지 않습니다.</>
+)}
                 </div>
 
                 <div className="rounded-xl bg-violet-50/70 border border-violet-100 p-3 space-y-2.5">

@@ -1,3 +1,4 @@
+import { OFFLINE } from '../edition';
 import React, { useState } from 'react';
 import {
   ArrowLeft,
@@ -1940,7 +1941,7 @@ export const Step2Parameters: React.FC<Step2Props> = ({
           </div>
         )}
 
-        {!hasApiKey && !generateError && !generating && (
+        {!OFFLINE && !hasApiKey && !generateError && !generating && (
           <div className="rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
             <span className="font-semibold">
               API 키가 없어도 <b>무료 AI 웹(ChatGPT·Gemini) 복사·붙여넣기</b> 또는 <b>직접 문항 편집</b>으로 바로 출제할 수 있어요.
@@ -2001,13 +2002,17 @@ export const Step2Parameters: React.FC<Step2Props> = ({
                 <button
                   type="button"
                   onClick={onSkipToEditor}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold text-slate-600 border border-slate-200 hover:bg-slate-50 transition"
+                  className={
+                    OFFLINE
+                      ? 'inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-extrabold text-white bg-[#09396A] hover:bg-[#0D4A88] transition'
+                      : 'inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold text-slate-600 border border-slate-200 hover:bg-slate-50 transition'
+                  }
                 >
                   <Edit3 className="w-3.5 h-3.5" />
-                  직접 편집
+                  {OFFLINE ? '문항 직접 작성하기' : '직접 편집'}
                 </button>
                 <span className="hidden md:inline text-[11px] text-slate-500 truncate">
-                  {existingItemCount > 0
+                  {existingItemCount > 0 && !OFFLINE
                     ? `기존 ${existingItemCount}문항 + 신규 ${params.itemCount}문항`
                     : `${step1Summary} · ${step2Summary}`}
                 </span>
@@ -2045,7 +2050,7 @@ export const Step2Parameters: React.FC<Step2Props> = ({
                   </button>
                 )}
 
-                {onOpenManualWebAssist && (
+                {!OFFLINE && onOpenManualWebAssist && (
                   <button
                     type="button"
                     disabled={generating}
@@ -2058,6 +2063,7 @@ export const Step2Parameters: React.FC<Step2Props> = ({
                   </button>
                 )}
 
+{!OFFLINE && (
                 <button
                   type="button"
                   disabled={generating}
@@ -2073,6 +2079,7 @@ export const Step2Parameters: React.FC<Step2Props> = ({
                     ? `기존 ${existingItemCount}문항에 ${params.itemCount}문항 추가 출제`
                     : `AI 문항 출제 (${params.itemCount}문항)`}
                 </button>
+)}
               </>
             )}
           </div>

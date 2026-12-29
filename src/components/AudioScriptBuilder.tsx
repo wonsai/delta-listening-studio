@@ -1,3 +1,4 @@
+import { OFFLINE } from '../edition';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -329,7 +330,7 @@ export const AudioScriptBuilder: React.FC<AudioScriptBuilderProps> = ({
               영어 듣기 대본(스크립트)을 준비하세요
             </h1>
             <p className="text-xs sm:text-sm text-slate-600 mt-1">
-              보기·문항·채점기준 없이 <b>영어 대본만 입력하거나 AI로 생성</b>한 뒤 바로 원어민 MP3 음원을 만들 수 있습니다.
+              보기·문항·채점기준 없이 <b>{OFFLINE ? '영어 대본만 입력' : '영어 대본만 입력하거나 AI로 생성'}</b>한 뒤 바로 원어민 MP3 음원을 만들 수 있습니다.
             </p>
           </div>
           <button
@@ -343,6 +344,7 @@ export const AudioScriptBuilder: React.FC<AudioScriptBuilderProps> = ({
         </div>
 
         {/* 2가지 방식 전환 탭: 스크립트 직접 입력 vs AI로 생성 */}
+        {!OFFLINE && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-slate-100">
           <button
             type="button"
@@ -400,6 +402,7 @@ export const AudioScriptBuilder: React.FC<AudioScriptBuilderProps> = ({
             </div>
           </button>
         </div>
+        )}
       </div>
 
       {/* 탭 1: 스크립트 직접 입력 및 목록 관리 */}
@@ -628,7 +631,7 @@ export const AudioScriptBuilder: React.FC<AudioScriptBuilderProps> = ({
       )}
 
       {/* 탭 2: AI로 영어 대본만 빠르게 생성 */}
-      {inputTab === 'ai' && (
+      {!OFFLINE && inputTab === 'ai' && (
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -922,7 +925,7 @@ export const AudioScriptBuilder: React.FC<AudioScriptBuilderProps> = ({
             <span className="font-normal text-slate-400">(전체 {items.length}개)</span>
           </div>
           <div className="text-[11px] text-slate-500 mt-0.5">
-            다음 단계에서 Gemini 원어민 TTS 또는 브라우저 무료 TTS(Kokoro)로 개별·합본 MP3를 생성할 수 있습니다.
+            다음 단계에서 {OFFLINE ? '내장 음성' : 'Gemini 원어민 TTS 또는 브라우저 무료 TTS(Kokoro)'}로 개별·합본 MP3를 생성할 수 있습니다.
           </div>
         </div>
 

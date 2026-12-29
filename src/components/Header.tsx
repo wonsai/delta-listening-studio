@@ -1,3 +1,4 @@
+import { OFFLINE } from '../edition';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -30,6 +31,8 @@ interface HeaderProps {
   openApiKeyModalSignal?: number;
   onExportJson: () => void;
   onImportJson: (file: File) => void;
+  /** 오프라인 버전: 파일 선택과 복호화를 프로그램이 직접 처리합니다. */
+  onOpenProject?: () => void;
   supportTeamMode?: boolean;
   onOpenSupportModeModal?: () => void;
 }
@@ -37,13 +40,13 @@ interface HeaderProps {
 const EXAM_STEPS = [
   { num: 1, title: '평가 유형 · 학년 선택', shortTitle: '유형·학년', sub: 'A·B 확장/통합 / C 단일형' },
   { num: 2, title: '출제 파라미터 설정', shortTitle: '파라미터', sub: '성취기준 · 어휘 · 지시어' },
-  { num: 3, title: 'AI 출제 · 문항 편집', shortTitle: '문항 편집', sub: '원안 서식 인라인 수정' },
+  { num: 3, title: OFFLINE ? '문항 작성 · 편집' : 'AI 출제 · 문항 편집', shortTitle: '문항 편집', sub: '원안 서식 인라인 수정' },
   { num: 4, title: 'HWPX 시험지 만들기', shortTitle: 'HWPX 출력', sub: '원안 양식 · 채점기준' },
   { num: 5, title: '듣기 음성 스튜디오', shortTitle: '음성 만들기', sub: '타임라인 · MP3 합본' },
 ];
 
 const AUDIO_STEPS = [
-  { num: 1, title: '스크립트 준비', shortTitle: '스크립트', sub: '직접 입력 · AI 대본만 생성' },
+  { num: 1, title: '스크립트 준비', shortTitle: '스크립트', sub: OFFLINE ? '영어 대본 직접 입력' : '직접 입력 · AI 대본만 생성' },
   { num: 2, title: '듣기 음성 스튜디오', shortTitle: '음성 만들기', sub: '원어민 MP3 · 합본 제작' },
 ];
 
@@ -61,6 +64,7 @@ export const Header: React.FC<HeaderProps> = ({
   openApiKeyModalSignal = 0,
   onExportJson,
   onImportJson,
+  onOpenProject,
   supportTeamMode = false,
   onOpenSupportModeModal,
 }) => {
@@ -165,7 +169,7 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   const handleClickExport = () => {
-    if (itemCount === 0) {
+    if (OFFLINE || itemCount === 0) {
       onExportJson();
       return;
     }
@@ -173,6 +177,10 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   const handleClickImport = () => {
+    if (OFFLINE && itemCount === 0) {
+      onOpenProject?.();
+      return;
+    }
     setBackupWarningMode('import');
   };
 
@@ -182,7 +190,8 @@ export const Header: React.FC<HeaderProps> = ({
     if (mode === 'export') {
       onExportJson();
     } else if (mode === 'import') {
-      fileInputRef.current?.click();
+      if (OFFLINE) onOpenProject?.();
+      else fileInputRef.current?.click();
     }
   };
 
@@ -292,7 +301,7 @@ export const Header: React.FC<HeaderProps> = ({
                   type="button"
                   onClick={handleClickExport}
                   className="hidden md:inline-flex p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition"
-                  title="백업 저장 (JSON) · ※ 음원은 백업되지 않으니 미리 다운로드하세요"
+                  title={OFFLINE ? '프로젝트 암호화 저장 (음원 제외)' : '백업 저장 (JSON) · ※ 음원은 백업되지 않으니 미리 다운로드하세요'}
                 >
                   <Download className="w-3.5 h-3.5" />
                 </button>
@@ -301,11 +310,12 @@ export const Header: React.FC<HeaderProps> = ({
                   type="button"
                   onClick={handleClickImport}
                   className="hidden md:inline-flex p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition"
-                  title="저장해 둔 JSON 프로젝트 파일 불러오기 · ※ 음원은 백업되지 않으니 미리 다운로드하세요"
+                  title={OFFLINE ? '저장한 프로젝트 불러오기' : '저장해 둔 JSON 프로젝트 파일 불러오기 · ※ 음원은 백업되지 않으니 미리 다운로드하세요'}
                 >
                   <Upload className="w-3.5 h-3.5" />
                 </button>
 
+                {!OFFLINE && (
                 <button
                   type="button"
                   onClick={openModal}
@@ -321,6 +331,7 @@ export const Header: React.FC<HeaderProps> = ({
                     {apiKey ? 'API 연결됨' : 'API 키'}
                   </span>
                 </button>
+                )}
 
                 {onOpenSupportModeModal && (
                   <button
@@ -431,22 +442,23 @@ export const Header: React.FC<HeaderProps> = ({
                   type="button"
                   onClick={handleClickExport}
                   className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 border border-slate-200 hover:bg-slate-50 transition"
-                  title="현재 작업 중인 문항 세트를 JSON 파일로 백업 (※ 음원은 백업되지 않으니 미리 다운로드하세요)"
+                  title={OFFLINE ? '프로젝트 암호화 저장 (음원 제외)' : '현재 작업 중인 문항 세트를 JSON 파일로 백업 (※ 음원은 백업되지 않으니 미리 다운로드하세요)'}
                 >
                   <Download className="w-3.5 h-3.5" />
-                  백업 저장
+                  {OFFLINE ? '암호화 저장' : '백업 저장'}
                 </button>
 
                 <button
                   type="button"
                   onClick={handleClickImport}
                   className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 border border-slate-200 hover:bg-slate-50 transition"
-                  title="저장해 둔 JSON 프로젝트 파일 불러오기 (※ 음원은 백업되지 않으니 미리 다운로드하세요)"
+                  title={OFFLINE ? '저장한 프로젝트 불러오기' : '저장해 둔 JSON 프로젝트 파일 불러오기 (※ 음원은 백업되지 않으니 미리 다운로드하세요)'}
                 >
                   <Upload className="w-3.5 h-3.5" />
                   불러오기
                 </button>
 
+                {!OFFLINE && (
                 <button
                   type="button"
                   onClick={openModal}
@@ -459,6 +471,7 @@ export const Header: React.FC<HeaderProps> = ({
                   <KeyRound className="w-3.5 h-3.5" />
                   {apiKey ? 'Gemini API 연결됨' : 'API 키 설정'}
                 </button>
+                )}
 
                 {onOpenSupportModeModal && (
                   <button
@@ -629,7 +642,7 @@ export const Header: React.FC<HeaderProps> = ({
                 ) : (
                   <>
                     <p>
-                      백업 파일(<strong>.json</strong>)에는{' '}
+                      {OFFLINE ? '저장 파일' : <>백업 파일(<strong>.json</strong>)</>}에는{' '}
                       <strong className="text-rose-700">음원(MP3)이 포함되어 있지 않아</strong>{' '}
                       불러오기 시 문항·대본·설정만 복원됩니다.
                     </p>
@@ -667,6 +680,8 @@ export const Header: React.FC<HeaderProps> = ({
                 >
                   {backupWarningMode === 'export'
                     ? '확인 · 문항 백업(.json) 저장'
+                    : OFFLINE
+                    ? '확인 · 파일 선택'
                     : '확인 · 백업 파일(.json) 선택'}
                 </button>
               </div>

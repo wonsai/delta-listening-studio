@@ -1,3 +1,4 @@
+import { OFFLINE } from '../edition';
 import React from 'react';
 import {
   ArrowRight,
@@ -46,7 +47,7 @@ export const StudioModeSelector: React.FC<StudioModeSelectorProps> = ({
               </>
             ) : (
               <>
-                영어 대본을 직접 입력하거나 AI로 대본을 생성해{' '}
+                {OFFLINE ? '영어 대본을 직접 입력해' : '영어 대본을 직접 입력하거나 AI로 대본을 생성해'}{' '}
                 <b>원어민 MP3 음원과 시험 방송용 합본</b>을 빠르게 제작할 수 있습니다.
               </>
             )}
@@ -100,16 +101,18 @@ export const StudioModeSelector: React.FC<StudioModeSelectorProps> = ({
                     <b>스크립트 직접 입력하기</b>: 가지고 있는 영어 대본 붙여넣기 · 화자(`W:`, `M:`) 구분
                   </span>
                 </li>
+{!OFFLINE && (
                 <li className="flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-emerald-600 shrink-0" />
                   <span>
                     <b>AI로 대본만 생성하기</b>: 주제·분량·수준만 정해 원어민 구어체 대본 빠르게 작성
                   </span>
                 </li>
+)}
                 <li className="flex items-center gap-2">
                   <Mic2 className="w-4 h-4 text-emerald-600 shrink-0" />
                   <span>
-                    <b>원어민 MP3 제작</b>: Gemini 멀티화자 TTS / 브라우저 무료 TTS · 타임라인 합본 저장
+                    <b>원어민 MP3 제작</b>: {OFFLINE ? '내장 음성(인터넷 불필요)' : 'Gemini 멀티화자 TTS / 브라우저 무료 TTS'} · 타임라인 합본 저장
                   </span>
                 </li>
               </ul>
@@ -142,7 +145,7 @@ export const StudioModeSelector: React.FC<StudioModeSelectorProps> = ({
                   문항 생성
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-600 mt-1.5 leading-relaxed">
-                  평가 유형·학년·성취기준 설정부터 <b>AI 문항 자동 출제, 인라인 편집, HWPX 시험지 출력, 원어민 음원 제작</b>까지 기존 전체 프로세스로 진행합니다.
+                  평가 유형·학년·성취기준 설정부터 <b>{OFFLINE ? '문항 작성' : 'AI 문항 자동 출제'}, 인라인 편집, HWPX 시험지 출력, 원어민 음원 제작</b>까지 기존 전체 프로세스로 진행합니다.
                 </p>
 
                 <ul className="mt-5 pt-4 border-t border-blue-100 space-y-2 text-xs text-slate-700">

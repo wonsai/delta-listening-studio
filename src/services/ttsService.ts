@@ -1,5 +1,7 @@
 import { Mp3Encoder } from '@breezystack/lamejs';
+import { OFFLINE } from '../edition';
 import { ListeningItem, TtsConfig } from '../types/assessment';
+import { synthesizeLocal } from './localTts';
 import { assignVoices, parseScript, ScriptSegment } from './wordUtils';
 import {
   idbClearModelAssets,
@@ -23,6 +25,9 @@ export const GEMINI_VOICES: { id: string; label: string; gender: 'F' | 'M' }[] =
   { id: 'Orus', label: 'Orus · 남성 (단정한 안내 방송 톤)', gender: 'M' },
 ];
 
+/** 오프라인 버전에서 Supertonic 3 영어 성우를 구분하는 접두사 */
+const SUPERTONIC_ENGLISH_PREFIX = 'st3_';
+
 export const KOKORO_VOICES: { id: string; label: string; gender: 'F' | 'M' }[] = [
   { id: 'af_heart', label: 'Heart · 미국 여성 (원어민 표준)', gender: 'F' },
   { id: 'af_bella', label: 'Bella · 미국 여성 (또렷한 발음)', gender: 'F' },
@@ -32,6 +37,13 @@ export const KOKORO_VOICES: { id: string; label: string; gender: 'F' | 'M' }[] =
   { id: 'am_adam', label: 'Adam · 미국 남성 (차분한 톤)', gender: 'M' },
   { id: 'am_fenrir', label: 'Fenrir · 미국 남성 (깊은 톤)', gender: 'M' },
   { id: 'bm_george', label: 'George · 영국 남성 (영국식 억양)', gender: 'M' },
+  ...(OFFLINE
+    ? (['F1', 'F2', 'F3', 'F4', 'F5', 'M1', 'M2', 'M3', 'M4', 'M5'] as const).map((v) => ({
+        id: `${SUPERTONIC_ENGLISH_PREFIX}${v}`,
+        label: `Supertonic 3 ${v} · ${v[0] === 'F' ? '여성' : '남성'}`,
+        gender: v[0] as 'F' | 'M',
+      }))
+    : []),
 ];
 
 // Kokoro 브라우저 캐시 인스턴스
@@ -265,6 +277,9 @@ function isSupportedKokoroModelUrl(url: string): boolean {
 }
 
 export async function getKokoroCacheInfo(): Promise<KokoroCacheInfo> {
+  if (OFFLINE) {
+    return { cached: true, totalBytes: 0, fileCount: 0, configLabel: '내장', isFileProtocol: false };
+  }
   const isFileProtocol = isFileProtocolEnv();
   const savedCfg = await loadSavedKokoroConfig();
   const metaList = await idbListModelAssetsMeta();
@@ -549,7 +564,29 @@ async function disableTransformersBrowserCache(
   }
 }
 
+/** 오프라인 버전: 프로그램에 내장된 Kokoro / Supertonic 3로 영어를 합성합니다. */
+function createLocalEnglishEngine(onProgress?: (msg: string) => void): KokoroInstance {
+  return {
+    generate: async (text, { voice, speed }) => {
+      const isSupertonic = voice.startsWith(SUPERTONIC_ENGLISH_PREFIX);
+      const out = await synthesizeLocal(
+        {
+          engine: isSupertonic ? 'supertonic' : 'kokoro',
+          text,
+          voice: isSupertonic ? voice.slice(SUPERTONIC_ENGLISH_PREFIX.length) : voice,
+          lang: 'en',
+          speed,
+        },
+        onProgress
+      );
+      // 한 문항에서 두 모델의 성우를 섞어 써도 되도록 출력 샘플레이트를 통일합니다.
+      return { audio: await resamplePcmTo48k(out.pcm, out.sampleRate), sampling_rate: 48000 };
+    },
+  };
+}
+
 async function loadKokoroEngine(onProgress?: (msg: string) => void): Promise<KokoroInstance> {
+  if (OFFLINE) return createLocalEnglishEngine(onProgress);
   if (cachedKokoro) return cachedKokoro;
   if (onProgress) kokoroProgressListeners.add(onProgress);
   if (!kokoroLoadPromise) {
@@ -565,6 +602,7 @@ async function loadKokoroEngine(onProgress?: (msg: string) => void): Promise<Kok
 }
 
 async function loadKokoroEngineInternal(onProgress?: (msg: string) => void): Promise<KokoroInstance> {
+  if (OFFLINE) throw new Error('오프라인 버전은 내장 음성만 사용합니다.');
   if (cachedKokoro) return cachedKokoro;
   void requestPersistentStorage();
   installKokoroFetchCache();
@@ -1045,6 +1083,7 @@ function parseRetryInfo(errMsg: string): {
 }
 
 async function getGeminiTtsModelCandidates(apiKey: string): Promise<string[]> {
+  if (OFFLINE) return [];
   const key = apiKey.trim();
   let discovered = discoveredTtsModelsByKey.get(key);
   if (!discovered) {
@@ -1141,6 +1180,7 @@ async function loadKoreanFreeTtsEngine(
 async function loadKoreanFreeTtsEngineInternal(
   onProgress?: (msg: string) => void
 ): Promise<SupertonicPipelineFn> {
+  if (OFFLINE) throw new Error('오프라인 버전은 내장 음성만 사용합니다.');
   if (cachedSupertonic) return cachedSupertonic;
   void requestPersistentStorage();
   installKokoroFetchCache();
@@ -1291,6 +1331,19 @@ export async function synthesizeFreeKoreanPcm(
   onProgress?: (msg: string) => void,
   options?: { voice?: string }
 ): Promise<{ pcm: Float32Array; sampleRate: number }> {
+  if (OFFLINE) {
+    onProgress?.('내장 한국어 음성 합성 중...');
+    return synthesizeLocal(
+      {
+        engine: 'supertonic',
+        text,
+        voice: normalizeKoreanVoiceId(options?.voice),
+        lang: 'ko',
+        speed: Math.max(0.8, Math.min(1.2, Number.isFinite(speed) ? speed : 1.0)),
+      },
+      onProgress
+    );
+  }
   const tts = await loadKoreanFreeTtsEngine(onProgress);
   const chunks = splitKoreanSentences(text);
   if (chunks.length === 0) {
@@ -1339,6 +1392,7 @@ async function callGeminiSingleOrDualTts(
   speakers: { alias: string; voiceName: string }[],
   onProgress?: (msg: string) => void
 ): Promise<Float32Array> {
+  if (OFFLINE) throw new Error('오프라인 버전에는 Gemini 음성 기능이 없습니다.');
   const key = apiKey.trim();
   const speechConfig =
     speakers.length <= 1
@@ -1762,7 +1816,9 @@ export async function synthesizeItemMp3(
       ext: fullEncoded.ext,
       engineLabel:
         fullEncoded.ext === '.mp3'
-          ? '브라우저 원어민 신경망 TTS'
+          ? OFFLINE
+            ? '내장 원어민 음성'
+            : '브라우저 원어민 신경망 TTS'
           : '브라우저 원어민 신경망 TTS (WAV)',
       chimeBlob: chimeEncoded?.blob,
       introBlob: introEncoded?.blob,

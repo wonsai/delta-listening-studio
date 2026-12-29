@@ -26,6 +26,8 @@ import {
 import { requestPersistentStorage } from './services/persistentStorage';
 import { validateListeningItem } from './services/itemValidator';
 import { sanitizeFilename, triggerBlobDownload } from './services/hwpxService';
+import { OFFLINE, OpenProjectResult } from './edition';
+import { ProjectVaultModal } from './components/ProjectVaultModal';
 import { Header, WorkspaceMode } from './components/Header';
 import { LandingIntro } from './components/LandingIntro';
 import { StudioModeSelector } from './components/StudioModeSelector';
@@ -316,7 +318,7 @@ export const App: React.FC = () => {
 
   // 최초 접속 시 무료 Kokoro TTS 모델을 백그라운드로 미리 다운로드·설치
   const { banner: freeTtsPreloadBanner, dismiss: dismissFreeTtsPreload } =
-    useFreeTtsPreload(!apiKey.trim());
+    useFreeTtsPreload(!OFFLINE && !apiKey.trim());
 
   const [combinedBlob, setCombinedBlob] = useState<Blob | null>(null);
   const [combinedUrl, setCombinedUrl] = useState<string | null>(null);
@@ -877,6 +879,43 @@ export const App: React.FC = () => {
     }
   };
 
+  // 오프라인 버전: 암호화 저장(.delta) / 불러오기
+  const [vaultDialog, setVaultDialog] = useState<
+    { mode: 'save'; payload: string } | { mode: 'unlock'; fileName: string } | null
+  >(null);
+
+  const handleVaultSave = async (mode: 'windows' | 'password', password?: string) => {
+    if (vaultDialog?.mode !== 'save' || !window.deltaDesktop) return null;
+    const r = await window.deltaDesktop.saveProject({
+      json: vaultDialog.payload,
+      suggestedName: `${sanitizeFilename(params.assessmentTitle)}_출제프로젝트`,
+      mode,
+      password,
+    });
+    if (r.status === 'error') return r.message;
+    if (r.status === 'saved') {
+      setVaultDialog(null);
+      showNotice('success', `'${r.fileName}'에 암호화하여 저장했습니다. 음원은 포함되지 않으니 MP3로 따로 저장해 주세요.`, 8000);
+    }
+    return null;
+  };
+
+  const applyOpenResult = async (r: OpenProjectResult): Promise<string | null> => {
+    if (r.status === 'error') return r.message;
+    if (r.status === 'password') setVaultDialog({ mode: 'unlock', fileName: r.fileName });
+    if (r.status === 'opened') {
+      setVaultDialog(null);
+      await importProjectText(r.json);
+    }
+    return null;
+  };
+
+  const handleOpenVault = async () => {
+    if (!window.deltaDesktop) return;
+    const message = await applyOpenResult(await window.deltaDesktop.openProject());
+    if (message) showNotice('error', message, 8000);
+  };
+
   const handleExportJson = () => {
     if (items.length === 0) {
       showNotice('info', '저장할 문항이 없습니다. 먼저 문항을 출제하거나 작성해 주세요.');
@@ -902,6 +941,10 @@ export const App: React.FC = () => {
       null,
       2
     );
+    if (OFFLINE) {
+      setVaultDialog({ mode: 'save', payload });
+      return;
+    }
     const blob = new Blob([payload], { type: 'application/json' });
     const filename = `${sanitizeFilename(params.assessmentTitle)}_출제프로젝트.json`;
     triggerBlobDownload(blob, filename);
@@ -912,9 +955,10 @@ export const App: React.FC = () => {
     );
   };
 
-  const handleImportJson = async (file: File) => {
+  const handleImportJson = async (file: File) => importProjectText(await file.text());
+
+  const importProjectText = async (text: string) => {
     try {
-      const text = await file.text();
       const parsed = JSON.parse(text);
       if (!parsed || !Array.isArray(parsed.items)) {
         throw new Error('올바른 DELTA 출제 프로젝트 JSON 형식이 아닙니다.');
@@ -1038,7 +1082,7 @@ export const App: React.FC = () => {
             ) : (
               <form onSubmit={handleSubmitSupportPassword} className="space-y-3.5">
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  지원단 비밀번호를 입력하시면 <strong>문항 생성</strong>(AI 출제 · 편집 · HWPX 시험지 출력) 기능이 함께 표시됩니다.
+                  지원단 비밀번호를 입력하시면 <strong>문항 생성</strong>({OFFLINE ? '문항 작성' : 'AI 출제'} · 편집 · HWPX 시험지 출력) 기능이 함께 표시됩니다.
                 </p>
                 <div>
                   <input
@@ -1127,6 +1171,7 @@ export const App: React.FC = () => {
         openApiKeyModalSignal={apiKeyModalSignal}
         onExportJson={handleExportJson}
         onImportJson={handleImportJson}
+        onOpenProject={OFFLINE ? handleOpenVault : undefined}
         supportTeamMode={supportTeamMode}
         onOpenSupportModeModal={openSupportModeModal}
       />
@@ -1302,6 +1347,20 @@ export const App: React.FC = () => {
       />
 
       {renderSupportModeModal()}
+
+      {OFFLINE && vaultDialog && (
+        <ProjectVaultModal
+          mode={vaultDialog.mode}
+          fileName={vaultDialog.mode === 'unlock' ? vaultDialog.fileName : undefined}
+          onClose={() => setVaultDialog(null)}
+          onSave={handleVaultSave}
+          onUnlock={async (password) =>
+            window.deltaDesktop
+              ? applyOpenResult(await window.deltaDesktop.unlockProject(password))
+              : null
+          }
+        />
+      )}
 
       <FreeTtsPreloadBanner
         banner={freeTtsPreloadBanner}

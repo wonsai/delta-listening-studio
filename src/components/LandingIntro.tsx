@@ -1,3 +1,4 @@
+import { OFFLINE } from '../edition';
 import React from 'react';
 import {
   ArrowRight,
@@ -143,10 +144,12 @@ export const LandingIntro: React.FC<LandingIntroProps> = ({
                   <Sparkles className="w-4 h-4" />
                 </div>
                 <h2 className="text-sm font-extrabold text-slate-900">
-                  AI 영어 대본 생성
+                  {OFFLINE ? '인터넷 없이 동작' : 'AI 영어 대본 생성'}
                 </h2>
                 <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                  주제·분량·어휘 수준만 선택해 원어민 구어체 대본 빠르게 작성
+                  {OFFLINE
+                    ? '대본이 PC 밖으로 전송되지 않고, 자동 저장도 하지 않음'
+                    : '주제·분량·어휘 수준만 선택해 원어민 구어체 대본 빠르게 작성'}
                 </p>
               </div>
 
@@ -158,7 +161,7 @@ export const LandingIntro: React.FC<LandingIntroProps> = ({
                   원어민 MP3 · 타임라인 편집
                 </h2>
                 <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                  Gemini·무료 원어민 음성 합성, 차임벨·간격 조절 및 합본 저장
+                  {OFFLINE ? '내장' : 'Gemini·무료'} 원어민 음성 합성, 차임벨·간격 조절 및 합본 저장
                 </p>
               </div>
             </div>

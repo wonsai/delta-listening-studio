@@ -1,3 +1,4 @@
+import { OFFLINE } from '../edition';
 import JSZip from 'jszip';
 import {
   HwpxDocument,
@@ -2206,10 +2207,13 @@ export async function buildFullPackageZip(
       ...rest
     }) => rest
   );
-  zip.file(
-    `project_${baseName}.json`,
-    JSON.stringify({ version: '1.0', params, items: serializableItems }, null, 2)
-  );
+  // 오프라인 버전은 암호화 저장(.delta)만 제공하므로 암호화되지 않은 백업을 넣지 않습니다.
+  if (!OFFLINE) {
+    zip.file(
+      `project_${baseName}.json`,
+      JSON.stringify({ version: '1.0', params, items: serializableItems }, null, 2)
+    );
+  }
 
   return zip.generateAsync({ type: 'blob' });
 }
