@@ -1,0 +1,31 @@
+/* 설치형(오프라인) 전용 글꼴·글자 크기. 웹 버전에는 적용되지 않습니다. */
+@font-face {
+  font-family: 'Pretendard Variable';
+  font-weight: 45 920;
+  font-style: normal;
+  font-display: block;
+  src: url('pretendard/dist/web/variable/woff2/PretendardVariable.woff2') format('woff2-variations');
+}
+
+/* 화면용으로 설계된 Pretendard를 내장하고, 없을 때는 Windows 기본 글꼴(맑은 고딕)을 씁니다. */
+html,
+body,
+.font-sans {
+  font-family: 'Pretendard Variable', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif !important;
+}
+
+html {
+  text-rendering: optimizeLegibility;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* 너무 작은 글자는 읽을 수 있는 크기까지 올립니다. (전체 배율은 [보기] 메뉴에서 따로 조절) */
+.text-\[8px\],
+.text-\[9px\],
+.text-\[10px\] {
+  font-size: 11px !important;
+  line-height: 1.45;
+}
+.text-\[11px\] {
+  font-size: 12px !important;
+}

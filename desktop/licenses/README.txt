@@ -20,6 +20,6 @@ DELTA 출제스튜디오 오프라인 - 포함된 오픈소스와 음성 모델
   소스: https://github.com/espeak-ng/espeak-ng , https://github.com/xenova/phonemizer.js
 - ONNX Runtime Web : MIT
 - Electron : MIT (설치 폴더의 LICENSE.electron.txt, LICENSES.chromium.html)
-- 나눔고딕 : SIL Open Font License (NanumGothic-OFL.txt)
+- Pretendard 글꼴 : SIL Open Font License (Pretendard-OFL.txt)
 
 이 프로그램의 소스: https://github.com/wonsai/delta-listening-studio

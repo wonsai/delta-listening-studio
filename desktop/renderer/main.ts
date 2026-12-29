@@ -1,7 +1,6 @@
-import '@fontsource/nanum-gothic/400.css';
-import '@fontsource/nanum-gothic/700.css';
-import '@fontsource/nanum-gothic/800.css';
 import '../../src/main';
+// 앱의 기본 스타일 뒤에 불러와야 글꼴·크기 설정이 우선합니다.
+import './offline.css';
 import { synthesizeLocal } from './localTts';
 
 // `--self-test`(설치 점검)에서 메인 프로세스가 호출합니다. 고정된 문장만 합성합니다.

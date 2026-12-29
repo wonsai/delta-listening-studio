@@ -320,6 +320,20 @@ app.on('will-quit', stopLlm);
 const upd = { busy: false };
 const autoCheckEnabled = () => readSettings().autoUpdateCheck !== false;
 
+// 화면 배율: Windows에서 글자가 작게 보이지 않도록 기본값을 115%로 두고, 바꾼 값은 다음 실행에도 유지합니다.
+const ZOOM_DEFAULT = 1.15;
+const ZOOM_STEP = 0.1;
+const clampZoom = (z) => Math.min(1.8, Math.max(0.8, Math.round(z * 100) / 100));
+const currentZoom = () => {
+  const z = Number(readSettings().zoom);
+  return Number.isFinite(z) ? clampZoom(z) : ZOOM_DEFAULT;
+};
+const setZoom = (z) => {
+  const zoom = clampZoom(z);
+  writeSettings({ zoom });
+  for (const w of BrowserWindow.getAllWindows()) w.webContents.setZoomFactor(zoom);
+};
+
 function showProgress(text, fraction) {
   if (!win) return;
   win.setProgressBar(fraction == null ? -1 : Math.min(1, Math.max(0, fraction)));
@@ -424,6 +438,9 @@ function createWindow(ses) {
     },
   });
   const wc = win.webContents;
+  wc.on('did-finish-load', () => wc.setZoomFactor(currentZoom()));
+  // 마우스 휠·터치 확대는 저장되지 않아 혼란스러우므로 메뉴와 단축키로만 조절합니다.
+  wc.setVisualZoomLevelLimits(1, 1).catch(() => {});
   wc.setWindowOpenHandler(() => ({ action: 'deny' }));
   wc.on('will-navigate', (e) => {
     if (!e.url.startsWith(`${ORIGIN}/`)) e.preventDefault();
@@ -519,8 +536,11 @@ if (!selfTestArg && !app.requestSingleInstanceLock()) {
         {
           label: '보기',
           submenu: [
-            { role: 'zoomIn', label: '확대', accelerator: 'CmdOrCtrl+=' }, { role: 'zoomOut', label: '축소' },
-            { role: 'resetZoom', label: '원래 크기' }, { role: 'togglefullscreen', label: '전체 화면' },
+            { label: '글자 크게', accelerator: 'CmdOrCtrl+=', click: () => setZoom(currentZoom() + ZOOM_STEP) },
+            { label: '글자 작게', accelerator: 'CmdOrCtrl+-', click: () => setZoom(currentZoom() - ZOOM_STEP) },
+            { label: '기본 크기', accelerator: 'CmdOrCtrl+0', click: () => setZoom(ZOOM_DEFAULT) },
+            { type: 'separator' },
+            { role: 'togglefullscreen', label: '전체 화면' },
           ],
         },
       ])
