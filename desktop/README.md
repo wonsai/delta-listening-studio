@@ -30,7 +30,7 @@
 ## 업데이트 배포
 
 1. `desktop/package.json`의 `version`을 올리고 커밋합니다.
-2. `offline-v<버전>` 태그를 올리면 GitHub Actions가 Windows에서 설치 파일을 만들고, 설치해서 자체 점검을 통과한 경우에만 릴리스로 공개합니다.
+2. GitHub의 Actions 탭 > Build offline Windows app > [Run workflow]에서 브랜치를 고르고 publish를 체크해 실행하면 GitHub Actions가 Windows에서 설치 파일을 만들고, 설치해서 자체 점검을 통과한 경우에만 `offline-v<버전>` 릴리스로 공개합니다.
 3. 설치된 프로그램은 최신 릴리스의 `latest.json`(버전, 크기, SHA-256)을 읽어 더 높은 버전일 때만 알립니다.
 
 - 릴리스는 누구나 내려받을 수 있습니다. 릴리스의 설치 파일에는 AI 모델이 들어 있지 않고, 업데이트 설치는 이미 설치된 모델을 그대로 씁니다.
