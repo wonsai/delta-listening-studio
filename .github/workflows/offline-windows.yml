@@ -1,14 +1,16 @@
 name: Build offline Windows app
 
-# Windows에서 빌드, 설치, 자체 점검까지만 합니다.
-# 이 프로그램은 저장소 주인이 직접 배포하므로 설치 파일을 올리거나 릴리스로 공개하지 않습니다.
+# 브랜치에 올리면: Windows에서 빌드, 설치, 자체 점검만 합니다(파일을 남기지 않음).
+# offline-v1.2.1 같은 태그를 올리면: 자체 점검을 통과한 설치 파일을 GitHub 릴리스로 공개합니다.
+# 프로그램의 [도움말 > 업데이트 확인]은 이 릴리스의 latest.json을 읽습니다.
 on:
   push:
     branches: [claude/offline-windows]
+    tags: ['offline-v*']
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   windows:
@@ -43,3 +45,13 @@ jobs:
           if (-not $p.WaitForExit(240000)) { $p.Kill(); throw 'self-test timeout' }
           Get-Content $out
           if (-not (Get-Content $out -Raw | ConvertFrom-Json).ok) { throw 'self-test failed' }
+      - name: Publish the release (tags only)
+        if: startsWith(github.ref, 'refs/tags/offline-v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./desktop/package.json').version")
+          test "offline-v$version" = "$GITHUB_REF_NAME"
+          node desktop/scripts/make-update-manifest.mjs
+          gh release create "$GITHUB_REF_NAME" desktop/release/*.exe desktop/release/latest.json --title "DELTA 출제스튜디오 오프라인 $version" --notes "설치된 프로그램은 [도움말 > 업데이트 확인]으로 업데이트됩니다. 이 설치 파일에는 AI 모델이 들어 있지 않습니다." --latest

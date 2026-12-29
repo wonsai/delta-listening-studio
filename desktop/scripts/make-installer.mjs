@@ -23,7 +23,7 @@ if (!makensis) throw new Error('makensis(NSIS)를 찾을 수 없습니다.');
 const d = process.platform === 'win32' ? '/' : '-';
 execFileSync(
   makensis,
-  [`${d}V2`, `${d}INPUTCHARSET`, 'UTF8', `${d}DVERSION=${version}`, `${d}DMODEL=${model}`, `${d}DOUT=${out}`, `${d}DAPP=${app}`, `${d}DICON=${icon}`, path.join(root, 'installer.nsi')],
+  [`${d}V2`, `${d}INPUTCHARSET`, 'UTF8', `${d}DVERSION=${version}`, `${d}DMODEL=${model}`, `${d}DOUT=${out}`, `${d}DAPP=${app}`, `${d}DAPPFILES=${path.join(app, '*.*')}`, `${d}DICON=${icon}`, path.join(root, 'installer.nsi')],
   // makensis는 UTF-8 로캘이 아니면 한글 경로·문자열에서 비정상 종료합니다.
   { stdio: 'inherit', env: { ...process.env, LC_ALL: 'C.UTF-8' } }
 );

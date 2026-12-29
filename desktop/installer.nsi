@@ -28,7 +28,7 @@ VIAddVersionKey "LegalCopyright" "DELTA"
 
 Section
   SetOutPath "$INSTDIR"
-  File /r "${APP}/*.*"
+  File /r "${APPFILES}"
   ; 내장 AI 모델: 용량(약 2.5GB)이 설치 파일 한도를 넘으므로 설치 파일 옆에 둔 파일을 복사합니다.
   ; 업데이트 설치처럼 옆에 모델이 없으면 건너뛰고, 이미 설치된 모델을 그대로 씁니다.
   IfFileExists "$EXEDIR\${MODEL}" 0 model_done
