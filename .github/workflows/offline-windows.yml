@@ -26,6 +26,8 @@ jobs:
         working-directory: desktop
       - run: npm run models
         working-directory: desktop
+      - name: Install NSIS (installer builder)
+        run: choco install nsis -y --no-progress
       - run: npm run dist
         working-directory: desktop
       # 설치 → 실행 → 음성 합성, 네트워크 차단, Windows 계정 암호화를 실제로 확인
