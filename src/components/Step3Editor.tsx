@@ -50,6 +50,7 @@ import {
   estimateDurationSec,
   formatDuration,
   formatTranscriptBySpeaker,
+  pasteWithReflow,
   parseStimulusSegments,
   serializeTableToPipe,
 } from '../services/wordUtils';
@@ -977,6 +978,14 @@ export const Step3Editor: React.FC<Step3Props> = ({
                           targetWordCount: countTranscriptWords(e.target.value),
                         })
                       }
+                      onPaste={(e) => {
+                        pasteWithReflow(e, (next) =>
+                          onUpdateItem(item.id, {
+                            transcript: next,
+                            targetWordCount: countTranscriptWords(next),
+                          })
+                        );
+                      }}
                       placeholder={`예:\nW: Hi, Minsu. Are you ready for tomorrow's English presentation?\nM: Almost, but I'm still checking the slides in the computer room.`}
                       className="w-full p-3 rounded-xl border border-slate-300 text-sm leading-relaxed font-serif text-slate-900 focus:border-[#357DC7] focus:ring-2 focus:ring-[#357DC7]/20 focus:outline-none resize-y"
                     />

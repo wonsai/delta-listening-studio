@@ -6,8 +6,17 @@ files:
   - main.cjs
   - preload.cjs
   - vault.cjs
+  - llm-worker.mjs
+  - models.lock.json
   - app/**
-  - "!node_modules/**"
+  # 내장 AI 실행 라이브러리(node-llama-cpp)와 그 의존성만 포함합니다. CPU 전용 실행 파일만 넣습니다.
+  - "!node_modules/@node-llama-cpp/!(${os}-x64)/**"
+  - "!node_modules/node-llama-cpp/llama/llama.cpp/**"
+  - "!node_modules/node-llama-cpp/llama/localBuilds/**"
+  - "!**/*.{map,md,ts,lib}"
+asarUnpack:
+  - node_modules/@node-llama-cpp/**
+  - node_modules/node-llama-cpp/**
 extraResources:
   - { from: models, to: models }
   - { from: licenses, to: licenses }
@@ -15,20 +24,9 @@ asar: true
 npmRebuild: false
 compression: normal
 win:
-  target: [{ target: nsis, arch: [x64] }]
+  target: [{ target: dir, arch: [x64] }]
   icon: build/icon.png
-nsis:
-  artifactName: DELTA-Studio-Offline-Setup-${version}.exe
-  oneClick: false
-  perMachine: false          # 관리자 권한 없이 설치
-  allowElevation: false
-  allowToChangeInstallationDirectory: true
-  language: "1042"
-  installerLanguages: [ko_KR]
-  shortcutName: DELTA 출제스튜디오 오프라인
-  differentialPackage: false
-  # 삭제하면 "내 Windows 계정"으로 저장한 프로젝트를 열 수 없게 되므로 남겨 둡니다.
-  deleteAppDataOnUninstall: false
+# 설치 파일은 installer.nsi(scripts/make-installer.mjs)로 만듭니다.
 electronFuses:
   runAsNode: false
   enableNodeOptionsEnvironmentVariable: false
@@ -36,3 +34,6 @@ electronFuses:
   enableEmbeddedAsarIntegrityValidation: true
   onlyLoadAppFromAsar: true
   grantFileProtocolExtraPrivileges: false
+linux:
+  # 배포용이 아니라 패키징 구조(asar, 퓨즈)를 Linux에서 점검하기 위한 설정
+  target: dir

@@ -44,7 +44,7 @@ assert.doesNotMatch(text, /Gemini|API 키|AI로/);
 await page.getByRole('button', { name: /접속하기/ }).click();
 await page.getByRole('button', { name: /음원 생성 시작하기/ }).click();
 await shot('2-script');
-assert.doesNotMatch(await page.locator('body').innerText(), /Gemini|API 키|AI로/);
+assert.doesNotMatch(await page.locator('body').innerText(), /Gemini|API 키/);
 await page.locator('textarea').first().fill(
   `W: Hi, Tom. Are you going to the ${SECRET} exhibition on Saturday?\nM: Yes, I am. It starts at ten thirty in the morning.`
 );

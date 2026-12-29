@@ -15,6 +15,31 @@ export interface DeltaDesktopApi {
   }) => Promise<{ status: 'saved'; fileName: string } | { status: 'canceled' } | VaultError>;
   openProject: () => Promise<OpenProjectResult>;
   unlockProject: (password: string) => Promise<OpenProjectResult>;
+  /** 내장 AI(로컬 LLM) */
+  llmStatus: () => Promise<LlmStatus>;
+  llmChooseModel: () => Promise<LlmStatus | { status: 'canceled' } | VaultError>;
+  llmComplete: (req: {
+    id: string;
+    prompt: string;
+    gbnf?: string;
+    maxTokens?: number;
+    temperature?: number;
+  }) => Promise<{ status: 'done'; text: string } | { status: 'canceled' } | VaultError>;
+  llmCancel: (id: string) => Promise<unknown>;
+  onLlmProgress: (
+    cb: (
+      m:
+        | { type: 'stage'; id: string; stage: 'loading' | 'generating' }
+        | { type: 'progress'; id: string; tokens: number }
+    ) => void
+  ) => () => void;
+}
+
+export interface LlmStatus {
+  status: 'ok';
+  /** 사용자가 지정한 모델 파일. verified는 권장 모델과 해시가 일치함을 뜻합니다. */
+  model: { name: string; bytes: number; verified: boolean } | null;
+  recommended: { name: string; url: string; bytes: number };
 }
 
 export interface VaultError {

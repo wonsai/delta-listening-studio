@@ -1,4 +1,5 @@
-const { app, BrowserWindow, Menu, dialog, ipcMain, protocol, safeStorage, session } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, protocol, safeStorage, session, utilityProcess } = require('electron');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { Readable } = require('node:stream');
@@ -161,6 +162,153 @@ handle('vault:unlock', async (password) => {
   return { status: 'opened', json, fileName };
 });
 
+// ── 내장 AI(로컬 LLM): 사용자가 고른 모델 파일(.gguf)로 이 PC 안에서만 대본을 작성합니다.
+const RECOMMENDED_LLM = require('./models.lock.json').llm;
+const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
+const readSettings = () => {
+  try {
+    return JSON.parse(fs.readFileSync(settingsFile(), 'utf8'));
+  } catch {
+    return {};
+  }
+};
+const llm = { proc: null, ready: null, jobs: new Map(), idle: null };
+
+function llmModel() {
+  const dev = !app.isPackaged && process.env.DELTA_LLM_MODEL;
+  const s = readSettings();
+  const file = dev || s.llmModelPath;
+  if (!file || !fs.existsSync(file)) return null;
+  return { file, verified: dev ? false : s.llmModelSha256 === RECOMMENDED_LLM.sha256 };
+}
+
+function llmStatus() {
+  const m = llmModel();
+  return {
+    status: 'ok',
+    model: m && { name: path.basename(m.file), bytes: fs.statSync(m.file).size, verified: m.verified },
+    recommended: { name: RECOMMENDED_LLM.file, url: RECOMMENDED_LLM.page, bytes: RECOMMENDED_LLM.bytes },
+  };
+}
+
+function stopLlm() {
+  clearTimeout(llm.idle);
+  llm.proc?.kill();
+  llm.proc = null;
+  llm.ready = null;
+}
+
+function startLlm() {
+  if (llm.ready) return llm.ready;
+  const proc = utilityProcess.fork(path.join(__dirname, 'llm-worker.mjs'), [], {
+    serviceName: 'DELTA AI',
+    stdio: 'ignore',
+    env: { ...process.env, NODE_LLAMA_CPP_SKIP_DOWNLOAD: 'true' },
+  });
+  llm.proc = proc;
+  llm.ready = new Promise((resolve, reject) => {
+    proc.on('message', (m) => {
+      if (m.type === 'ready') return resolve(proc);
+      const job = llm.jobs.get(m.id);
+      if (!job) return;
+      if (m.type === 'stage' || m.type === 'progress') {
+        win?.webContents.send('llm:progress', m);
+      } else {
+        llm.jobs.delete(m.id);
+        if (m.type === 'done') job.resolve({ status: 'done', text: m.text });
+        else job.resolve(m.aborted ? { status: 'canceled' } : { status: 'error', message: `AI 실행 오류: ${m.message}` });
+      }
+    });
+    proc.on('exit', (code) => {
+      if (llm.proc === proc) {
+        llm.proc = null;
+        llm.ready = null;
+      }
+      const message =
+        'AI 엔진이 중단되었습니다. 메모리가 부족하거나 모델 파일이 손상되었을 수 있습니다.' +
+        (process.platform === 'win32' ? ' (Windows에서 계속되면 "Microsoft Visual C++ 재배포 가능 패키지"가 필요할 수 있습니다)' : '') +
+        ` [코드 ${code}]`;
+      reject(new Error(message));
+      for (const job of llm.jobs.values()) job.resolve({ status: 'error', message });
+      llm.jobs.clear();
+    });
+  });
+  llm.ready.catch(() => {});
+  return llm.ready;
+}
+
+const sha256File = (file) =>
+  new Promise((resolve, reject) => {
+    const h = crypto.createHash('sha256');
+    fs.createReadStream(file, { highWaterMark: 4 << 20 })
+      .on('data', (d) => h.update(d))
+      .on('end', () => resolve(h.digest('hex')))
+      .on('error', reject);
+  });
+
+handle('llm:status', llmStatus);
+
+handle('llm:chooseModel', async () => {
+  const r = await dialog.showOpenDialog(win, {
+    title: 'AI 모델 파일(.gguf) 선택',
+    filters: [{ name: 'AI 모델 (GGUF)', extensions: ['gguf'] }],
+    properties: ['openFile', 'dontAddToRecent'],
+  });
+  if (r.canceled || !r.filePaths[0]) return { status: 'canceled' };
+  const file = r.filePaths[0];
+  const fd = fs.openSync(file, 'r');
+  const magic = Buffer.alloc(4);
+  fs.readSync(fd, magic, 0, 4, 0);
+  fs.closeSync(fd);
+  if (magic.toString('latin1') !== 'GGUF') {
+    return { status: 'error', message: 'GGUF 형식의 AI 모델 파일이 아닙니다. 내려받기가 끝난 .gguf 파일을 골라 주세요.' };
+  }
+  const size = fs.statSync(file).size;
+  // 권장 모델과 크기가 같을 때만 해시를 계산해 변조·손상 여부를 확인합니다.
+  const sha = size === RECOMMENDED_LLM.bytes ? await sha256File(file) : '';
+  stopLlm();
+  fs.mkdirSync(path.dirname(settingsFile()), { recursive: true });
+  fs.writeFileSync(settingsFile(), JSON.stringify({ ...readSettings(), llmModelPath: file, llmModelSha256: sha }, null, 2));
+  return llmStatus();
+});
+
+async function llmComplete(req) {
+  const model = llmModel();
+  if (!model) return { status: 'error', message: 'AI 모델 파일이 설정되지 않았습니다.' };
+  clearTimeout(llm.idle);
+  let proc;
+  try {
+    proc = await startLlm();
+  } catch (e) {
+    return { status: 'error', message: e.message };
+  }
+  const id = String(req.id);
+  const result = await new Promise((resolve) => {
+    llm.jobs.set(id, { resolve });
+    proc.postMessage({
+      type: 'run',
+      id,
+      modelPath: model.file,
+      prompt: String(req.prompt),
+      gbnf: req.gbnf ? String(req.gbnf) : '',
+      maxTokens: Math.min(2000, Math.max(16, Number(req.maxTokens) || 600)),
+      temperature: Math.min(1.5, Math.max(0, Number(req.temperature) || 0.8)),
+    });
+  });
+  // 모델이 메모리를 3GB쯤 쓰므로, 한동안 쓰지 않으면 내려놓습니다.
+  clearTimeout(llm.idle);
+  if (llm.jobs.size === 0) llm.idle = setTimeout(stopLlm, 5 * 60 * 1000);
+  return result;
+}
+handle('llm:complete', llmComplete);
+
+handle('llm:cancel', (id) => {
+  llm.proc?.postMessage({ type: 'abort', id: String(id) });
+  return { status: 'ok' };
+});
+
+app.on('will-quit', stopLlm);
+
 function createWindow(ses) {
   win = new BrowserWindow({
     width: 1360,
@@ -214,10 +362,16 @@ async function runSelfTest() {
       const sealed = await vault.seal('점검', { mode: 'windows', wrap });
       result.vaultRoundTrip = (await vault.open(sealed, { wrap })) === '점검';
     }
+    // AI 모델을 지정해 둔 경우에만 내장 AI도 점검합니다.
+    if (llmModel()) {
+      const r = await llmComplete({ id: 'self-test', prompt: 'Reply with one short English greeting.', maxTokens: 24, temperature: 0.2 });
+      result.llm = r.status === 'done' ? { ok: r.text.trim().length > 0, text: r.text.trim() } : { ok: false, error: r.message || r.status };
+    }
     const okAudio = (a) => a.seconds > 1 && a.peak > 0.05;
     result.ok =
       result.isolated && result.networkBlocked && okAudio(result.english) && okAudio(result.korean) &&
-      (process.platform !== 'win32' || result.vaultRoundTrip === true);
+      (process.platform !== 'win32' || result.vaultRoundTrip === true) &&
+      (!result.llm || result.llm.ok);
   } catch (e) {
     result = { ok: false, error: String((e && e.stack) || e) };
   }

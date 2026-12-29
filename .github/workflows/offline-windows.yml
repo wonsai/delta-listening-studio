@@ -32,8 +32,8 @@ jobs:
         working-directory: desktop
         run: |
           $setup = (Get-ChildItem release/*.exe)[0].FullName
-          Start-Process $setup -ArgumentList '/S', "/D=$env:RUNNER_TEMP\delta" -Wait
-          $exe = "$env:RUNNER_TEMP\delta\DELTA Studio Offline.exe"
+          Start-Process $setup -ArgumentList '/S' -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\DELTA Studio Offline\DELTA Studio Offline.exe"
           $out = "$env:RUNNER_TEMP\selftest.json"
           $p = Start-Process $exe -ArgumentList "--self-test=$out" -PassThru
           if (-not $p.WaitForExit(240000)) { $p.Kill(); throw 'self-test timeout' }

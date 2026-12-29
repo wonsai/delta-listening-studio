@@ -202,13 +202,60 @@ function leadingSpeakerTagOf(line: string): string | null {
   return rawTag;
 }
 
+const SENTENCE_END_RE = /[.?!…。？！~][\s"'”’)\]]*$/;
+const STAGE_DIRECTION_RE = /^\s*[\[(（［]/;
+const LABEL_LINE_RE = /^\s*(?:[-•*]\s*)?[A-Za-z가-힣][A-Za-z0-9가-힣 ]{0,15}[:：]/;
+const LIST_ITEM_RE = /^\s*(?:[-•*]\s+|\d{1,2}[.)]\s|[①-⑳])/;
+
+/**
+ * 문서(PDF·한글·시험지)에서 복사해 문장 중간에서 줄이 끊긴 대본을
+ * 화자별 한 문단으로 이어 붙입니다. 빈 줄(문단 구분)과 화자 표기 줄은 유지합니다.
+ *
+ * 문장 부호로 끝나지 않은 줄 뒤에 화자 표기 없는 줄이 이어질 때만 "줄이 끊긴 대본"으로 보고,
+ * 그런 대본에서만 화자 표기 없는 줄을 앞줄에 붙입니다. 문장마다 일부러 줄을 나눈 대본은 그대로 둡니다.
+ */
+export function reflowHardWrappedTranscript(rawText: string): string {
+  const text = String(rawText || '').replace(/\r\n?/g, '\n');
+  const lines = text.split('\n');
+  const isContinuation = (line: string) =>
+    !!line.trim() &&
+    !STAGE_DIRECTION_RE.test(line) &&
+    !LABEL_LINE_RE.test(line) &&
+    !LIST_ITEM_RE.test(line);
+
+  let hardWrapped = false;
+  for (let i = 1; i < lines.length; i++) {
+    const prev = lines[i - 1].trim();
+    if (!prev || STAGE_DIRECTION_RE.test(prev) || !isContinuation(lines[i])) continue;
+    // "M:"처럼 화자 표기만 있는 줄은 다음 줄과 이어도 안전하므로 판단 근거로 쓰지 않습니다.
+    if (/[:：]$/.test(prev)) continue;
+    if (!SENTENCE_END_RE.test(prev)) {
+      hardWrapped = true;
+      break;
+    }
+  }
+  if (!hardWrapped) return text;
+
+  const out: string[] = [];
+  for (const line of lines) {
+    const prev = out.length ? out[out.length - 1] : '';
+    if (prev.trim() && !STAGE_DIRECTION_RE.test(prev) && isContinuation(line)) {
+      out[out.length - 1] = `${prev.replace(/\s+$/, '')} ${line.trim()}`;
+    } else {
+      out.push(line.replace(/\s+$/, ''));
+    }
+  }
+  return out.join('\n');
+}
+
 export function formatTranscriptBySpeaker(rawText: string): string {
   if (!rawText) return '';
 
-  const unescaped = String(rawText)
-    .replace(/\\r\\n/g, '\n')
-    .replace(/\\n/g, '\n')
-    .replace(/\r\n?/g, '\n');
+  const unescaped = reflowHardWrappedTranscript(
+    String(rawText)
+      .replace(/\\r\\n/g, '\n')
+      .replace(/\\n/g, '\n')
+  );
 
   const outLines: string[] = [];
   let lastTag = '';
@@ -250,10 +297,12 @@ export function parseScript(
   const segs: ScriptSegment[] = [];
   const lines: string[] = [];
 
-  String(text || '')
-    .replace(/\\r\\n/g, '\n')
-    .replace(/\\n/g, '\n')
-    .split(/\r?\n/)
+  reflowHardWrappedTranscript(
+    String(text || '')
+      .replace(/\\r\\n/g, '\n')
+      .replace(/\\n/g, '\n')
+  )
+    .split('\n')
     .forEach((line) => {
       splitLineIntoSpeakerTurns(line).forEach((pt) => lines.push(pt));
     });
@@ -467,4 +516,36 @@ export function formatStimulusLinesForHwpx(body: string): string[] {
     }
   }
   return out;
+}
+
+/**
+ * 대본 입력란 onPaste용. 줄이 끊긴 대본을 붙여 넣으면 문단으로 정리해서 넣고 true를 돌려줍니다.
+ */
+export function pasteWithReflow(
+  e: {
+    clipboardData: { getData(type: string): string };
+    currentTarget: HTMLTextAreaElement;
+    preventDefault(): void;
+  },
+  onChange: (next: string) => void
+): boolean {
+  const pasted = e.clipboardData.getData('text/plain');
+  if (!pasted) return false;
+  const reflowed = reflowHardWrappedTranscript(pasted);
+  if (reflowed === pasted.replace(/\r\n?/g, '\n')) return false;
+  e.preventDefault();
+  const el = e.currentTarget;
+  const start = el.selectionStart ?? el.value.length;
+  const end = el.selectionEnd ?? start;
+  const cleaned = reflowed.trim();
+  onChange(el.value.slice(0, start) + cleaned + el.value.slice(end));
+  const caret = start + cleaned.length;
+  requestAnimationFrame(() => {
+    try {
+      el.setSelectionRange(caret, caret);
+    } catch {
+      /* 입력란이 사라진 경우 */
+    }
+  });
+  return true;
 }

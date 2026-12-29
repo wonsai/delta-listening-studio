@@ -1,4 +1,5 @@
 import { OFFLINE } from '../edition';
+import { LocalAiPanel } from './LocalAiPanel';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -28,6 +29,7 @@ import {
   estimateDurationSec,
   formatDuration,
   formatTranscriptBySpeaker,
+  pasteWithReflow,
 } from '../services/wordUtils';
 
 interface AudioScriptBuilderProps {
@@ -115,6 +117,7 @@ export const AudioScriptBuilder: React.FC<AudioScriptBuilderProps> = ({
   const [elapsedSec, setElapsedSec] = useState<number>(0);
   const [genError, setGenError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const [localAiReady, setLocalAiReady] = useState<boolean>(false);
 
   // 직접 입력 탭 진입 시 비어 있으면 기본 빈 대본 1개 자동 준비
   useEffect(() => {
@@ -236,7 +239,13 @@ export const AudioScriptBuilder: React.FC<AudioScriptBuilderProps> = ({
   };
 
   const handleGenerateAiScripts = async () => {
-    if (!apiKey.trim()) {
+    if (OFFLINE && !localAiReady) {
+      const msg = 'AI 모델 파일이 아직 지정되지 않았습니다. 위의 [AI 모델 파일 선택]을 먼저 눌러 주세요.';
+      setGenError(msg);
+      onNotify('error', msg);
+      return;
+    }
+    if (!OFFLINE && !apiKey.trim()) {
       const msg =
         'AI로 영어 대본을 생성하려면 우측 상단 [API 키 설정]에서 Gemini API 키를 먼저 입력해 주세요. (키가 없다면 [스크립트 직접 입력하기] 탭에서 바로 음원을 만들 수 있습니다)';
       setGenError(msg);
@@ -251,7 +260,11 @@ export const AudioScriptBuilder: React.FC<AudioScriptBuilderProps> = ({
 
     setGenerating(true);
     setGenError(null);
-    setStatusMsg('AI가 원어민 구어체 영어 대본을 작성하고 있습니다...');
+    setStatusMsg(
+      OFFLINE
+        ? '내장 AI를 준비하고 있습니다...'
+        : 'AI가 원어민 구어체 영어 대본을 작성하고 있습니다...'
+    );
 
     try {
       const topicParts: string[] = [];
@@ -330,7 +343,7 @@ export const AudioScriptBuilder: React.FC<AudioScriptBuilderProps> = ({
               영어 듣기 대본(스크립트)을 준비하세요
             </h1>
             <p className="text-xs sm:text-sm text-slate-600 mt-1">
-              보기·문항·채점기준 없이 <b>{OFFLINE ? '영어 대본만 입력' : '영어 대본만 입력하거나 AI로 생성'}</b>한 뒤 바로 원어민 MP3 음원을 만들 수 있습니다.
+              보기·문항·채점기준 없이 <b>영어 대본만 입력하거나 AI로 생성</b>한 뒤 바로 원어민 MP3 음원을 만들 수 있습니다.
             </p>
           </div>
           <button
@@ -344,7 +357,6 @@ export const AudioScriptBuilder: React.FC<AudioScriptBuilderProps> = ({
         </div>
 
         {/* 2가지 방식 전환 탭: 스크립트 직접 입력 vs AI로 생성 */}
-        {!OFFLINE && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-slate-100">
           <button
             type="button"
@@ -397,12 +409,13 @@ export const AudioScriptBuilder: React.FC<AudioScriptBuilderProps> = ({
                 AI로 대본만 생성하기
               </div>
               <div className="text-[11px] text-slate-500 mt-0.5">
-                보기·문항 생성 없이 주제·분량에 맞는 원어민 영어 대본만 빠르게 작성
+                {OFFLINE
+                  ? '이 PC에 내장된 AI가 주제·분량에 맞는 영어 대본을 작성 (인터넷 사용 안 함)'
+                  : '보기·문항 생성 없이 주제·분량에 맞는 원어민 영어 대본만 빠르게 작성'}
               </div>
             </div>
           </button>
         </div>
-        )}
       </div>
 
       {/* 탭 1: 스크립트 직접 입력 및 목록 관리 */}
@@ -596,6 +609,17 @@ export const AudioScriptBuilder: React.FC<AudioScriptBuilderProps> = ({
                         targetWordCount: countTranscriptWords(e.target.value),
                       })
                     }
+                    onPaste={(e) => {
+                      const merged = pasteWithReflow(e, (next) =>
+                        handleUpdateActive({
+                          transcript: next,
+                          targetWordCount: countTranscriptWords(next),
+                        })
+                      );
+                      if (merged) {
+                        onNotify('info', '문장 중간에서 끊긴 줄을 화자별 문단으로 이어 붙였습니다.');
+                      }
+                    }}
                     placeholder={`예시:\nW: Hi, Minho. Are you ready for tomorrow's club festival?\nM: Almost! I just need to print out the poster for our booth.\nW: Let me help you with that after lunch.`}
                     className="w-full p-3.5 rounded-xl border border-slate-300 text-sm leading-relaxed font-serif text-slate-900 focus:border-[#357DC7] focus:ring-2 focus:ring-[#357DC7]/20 focus:outline-none resize-y"
                   />
@@ -631,7 +655,7 @@ export const AudioScriptBuilder: React.FC<AudioScriptBuilderProps> = ({
       )}
 
       {/* 탭 2: AI로 영어 대본만 빠르게 생성 */}
-      {!OFFLINE && inputTab === 'ai' && (
+      {inputTab === 'ai' && (
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -644,6 +668,8 @@ export const AudioScriptBuilder: React.FC<AudioScriptBuilderProps> = ({
               </p>
             </div>
           </div>
+
+          {OFFLINE && <LocalAiPanel onReadyChange={setLocalAiReady} onNotify={onNotify} />}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* 1) 대본 수 */}
@@ -859,7 +885,7 @@ export const AudioScriptBuilder: React.FC<AudioScriptBuilderProps> = ({
                 <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                 <span className="font-bold leading-relaxed">{genError}</span>
               </div>
-              {/API 키|API_KEY|만료/i.test(genError) && (
+              {!OFFLINE && /API 키|API_KEY|만료/i.test(genError) && (
                 <button
                   type="button"
                   onClick={onOpenApiKeyModal}

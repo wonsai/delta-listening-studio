@@ -47,7 +47,7 @@ export const StudioModeSelector: React.FC<StudioModeSelectorProps> = ({
               </>
             ) : (
               <>
-                {OFFLINE ? '영어 대본을 직접 입력해' : '영어 대본을 직접 입력하거나 AI로 대본을 생성해'}{' '}
+                영어 대본을 직접 입력하거나 AI로 대본을 생성해{' '}
                 <b>원어민 MP3 음원과 시험 방송용 합본</b>을 빠르게 제작할 수 있습니다.
               </>
             )}
@@ -101,14 +101,12 @@ export const StudioModeSelector: React.FC<StudioModeSelectorProps> = ({
                     <b>스크립트 직접 입력하기</b>: 가지고 있는 영어 대본 붙여넣기 · 화자(`W:`, `M:`) 구분
                   </span>
                 </li>
-{!OFFLINE && (
                 <li className="flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-emerald-600 shrink-0" />
                   <span>
                     <b>AI로 대본만 생성하기</b>: 주제·분량·수준만 정해 원어민 구어체 대본 빠르게 작성
                   </span>
                 </li>
-)}
                 <li className="flex items-center gap-2">
                   <Mic2 className="w-4 h-4 text-emerald-600 shrink-0" />
                   <span>

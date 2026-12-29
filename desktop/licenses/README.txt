@@ -7,6 +7,12 @@ DELTA 출제스튜디오 오프라인 - 포함된 오픈소스와 음성 모델
   동의 없이 다른 사람을 사칭하는 데 쓸 수 없습니다.
 - Kokoro-82M (hexgrad, ONNX 변환 onnx-community) : Apache-2.0
 
+[내장 AI(대본 생성)]
+- 실행 엔진: llama.cpp (MIT), node-llama-cpp (MIT)
+- AI 모델 파일(.gguf)은 프로그램에 들어 있지 않고 사용자가 직접 내려받아 지정합니다.
+  권장 모델 Gemma 3 (Google)은 Gemma 이용 약관(ai.google.dev/gemma/terms)을 따릅니다.
+  AI가 쓴 대본은 틀리거나 어색할 수 있으므로 반드시 검토한 뒤 사용하세요.
+
 [소프트웨어]
 - Supertonic 예제 코드 : MIT (Supertonic-code-MIT.txt)
 - kokoro-js, transformers.js, phonemizer : Apache-2.0

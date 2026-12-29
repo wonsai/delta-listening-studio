@@ -1,5 +1,5 @@
 ; Wine 없이 Linux에서도 만들 수 있는 설치 프로그램
-; makensis -INPUTCHARSET UTF8 -DOUT=<절대경로>.exe -DAPP=<win-unpacked 절대경로> -DICON=<ico> installer.nsi
+; node scripts/make-installer.mjs 가 호출합니다.
 Unicode true
 !include "MUI2.nsh"
 !define NAME "DELTA 출제스튜디오 오프라인"
@@ -20,10 +20,10 @@ SetCompressor zlib
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "Korean"
-VIProductVersion "1.0.0.0"
+VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "${NAME}"
 VIAddVersionKey "FileDescription" "${NAME} 설치"
-VIAddVersionKey "FileVersion" "1.0.0"
+VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "DELTA"
 
 Section
@@ -33,7 +33,7 @@ Section
   CreateShortcut "$DESKTOP\${NAME}.lnk" "$INSTDIR\${EXE}"
   CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\${EXE}"
   WriteRegStr HKCU "${UNKEY}" "DisplayName" "${NAME}"
-  WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "1.0.0"
+  WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UNKEY}" "DisplayIcon" "$INSTDIR\${EXE}"
   WriteRegStr HKCU "${UNKEY}" "UninstallString" '"$INSTDIR\제거.exe"'
   WriteRegDWORD HKCU "${UNKEY}" "NoModify" 1

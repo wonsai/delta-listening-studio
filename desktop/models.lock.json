@@ -132,5 +132,13 @@
         }
       ]
     }
-  ]
+  ],
+  "llm": {
+    "comment": "프로그램에 포함하지 않는 권장 AI 모델. 사용자가 직접 내려받아 프로그램에서 선택합니다.",
+    "file": "gemma-3-4b-it-Q4_K_M.gguf",
+    "page": "huggingface.co/ggml-org/gemma-3-4b-it-GGUF",
+    "revision": "d0976223747697cb51e056d85c532013931fe52e",
+    "bytes": 2489757856,
+    "sha256": "882e8d2db44dc554fb0ea5077cb7e4bc49e7342a1f0da57901c0802ea21a0863"
+  }
 }
