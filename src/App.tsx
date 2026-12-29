@@ -26,7 +26,7 @@ import {
 import { requestPersistentStorage } from './services/persistentStorage';
 import { validateListeningItem } from './services/itemValidator';
 import { sanitizeFilename, triggerBlobDownload } from './services/hwpxService';
-import { OFFLINE, OpenProjectResult } from './edition';
+import { OFFLINE, OpenProjectResult, offlineWording } from './edition';
 import { ProjectVaultModal } from './components/ProjectVaultModal';
 import { Header, WorkspaceMode } from './components/Header';
 import { LandingIntro } from './components/LandingIntro';
@@ -339,6 +339,7 @@ export const App: React.FC = () => {
     message: string,
     autoHideMs = 5500
   ) => {
+    message = offlineWording(message);
     setToast({ type, message });
     if (autoHideMs > 0) {
       setTimeout(() => {

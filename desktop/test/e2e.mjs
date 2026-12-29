@@ -58,6 +58,15 @@ assert.doesNotMatch(await page.locator('body').innerText(), /Gemini|API 키/);
 await shot('4-voices');
 await page.getByRole('button', { name: /전체 문항 일괄 생성/ }).click();
 await page.getByRole('button', { name: /타임라인 합본 MP3 저장/ }).waitFor();
+// 진행 문구: "무료" 대신 이 PC 안에서 처리됨을 알리는 표현이어야 합니다.
+const progressSeen = new Set();
+for (let i = 0; i < 40 && progressSeen.size < 2; i++) {
+  for (const line of (await page.locator('body').innerText()).split('\n')) if (/합성 중|생성 중/.test(line)) progressSeen.add(line.trim());
+  await page.waitForTimeout(150);
+}
+assert.ok([...progressSeen].some((l) => l.includes('이 PC 안에서')), `진행 문구: ${[...progressSeen].join(' | ')}`);
+assert.ok(![...progressSeen].some((l) => l.includes('무료')), `진행 문구에 "무료": ${[...progressSeen].join(' | ')}`);
+console.log('progress:', [...progressSeen][0]);
 await page.waitForFunction(() => !/합성 중|불러오는 중|인코딩 중|생성 중/.test(document.body.innerText), null, { timeout: 90000 });
 await page.waitForTimeout(500);
 await shot('5-generated');

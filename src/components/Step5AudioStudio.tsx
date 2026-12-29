@@ -1,4 +1,4 @@
-import { OFFLINE } from '../edition';
+import { OFFLINE, offlineWording } from '../edition';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -223,7 +223,8 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
 }) => {
   const [synthesizingId, setSynthesizingId] = useState<string | null>(null);
   const [batchRunning, setBatchRunning] = useState(false);
-  const [progressText, setProgressText] = useState('');
+  const [progressText, setProgressTextRaw] = useState('');
+  const setProgressText = (text: string) => setProgressTextRaw(offlineWording(text));
   const [errorMessage, setErrorMessage] = useState('');
   const [buildingCombined, setBuildingCombined] = useState(false);
   const [showVoiceSettings, setShowVoiceSettings] = useState(true);
@@ -2002,7 +2003,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
               <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
               <div className="flex-1">
                 <p className="font-bold">작업 중 확인이 필요합니다</p>
-                <p className="text-xs mt-0.5 leading-relaxed">{errorMessage}</p>
+                <p className="text-xs mt-0.5 leading-relaxed">{offlineWording(errorMessage)}</p>
                 {ttsConfig.engine === 'gemini' &&
                   /일일 한도|한도를 모두|quota|429/i.test(errorMessage) && (
                     <button

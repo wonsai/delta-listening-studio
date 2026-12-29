@@ -4,6 +4,21 @@
  */
 export const OFFLINE: boolean = import.meta.env.VITE_EDITION === 'offline';
 
+/**
+ * 오프라인 버전에서 진행 상황·알림 문구를 다듬습니다.
+ * 웹 버전의 "무료"(유료 API와 대비되는 말)는 설치형에서는 뜻이 없으므로,
+ * 이 PC 안에서만 처리된다는 점이 드러나는 표현으로 바꿉니다.
+ */
+export function offlineWording(text: string): string {
+  if (!OFFLINE || !text.includes('무료')) return text;
+  return text
+    .replace(/무료 (원어민|한국어) 음성 합성 중/g, '$1 음성을 이 PC 안에서 합성 중 · 외부 전송 없음')
+    .replace(/무료 한국어 TTS 생성 중/g, '한국어 음성을 이 PC 안에서 생성 중 · 외부 전송 없음')
+    .replace(/(?:브라우저 무료|무료 브라우저) /g, '내장 ')
+    .replace(/무료 (원어민|한국어)/g, '내장 $1')
+    .replace(/무료 /g, '내장 ');
+}
+
 /** desktop/preload.cjs가 노출하는 최소 기능 */
 export interface DeltaDesktopApi {
   capabilities: () => Promise<{ windowsVault: boolean }>;
