@@ -7,5 +7,6 @@ dist/
 .env.*
 desktop/llm
 desktop/models/
+desktop/voice-hq-model/
 desktop/app/
 desktop/release/

@@ -9,6 +9,22 @@ contextBridge.exposeInMainWorld('deltaDesktop', {
   llmChooseModel: () => ipcRenderer.invoke('llm:chooseModel'),
   llmComplete: (req) => ipcRenderer.invoke('llm:complete', req),
   llmCancel: (id) => ipcRenderer.invoke('llm:cancel', id),
+  hqStatus: () => ipcRenderer.invoke('hq:status'),
+  hqSetEnabled: (on) => ipcRenderer.invoke('hq:setEnabled', on),
+  hqSynthesize: (req) => ipcRenderer.invoke('hq:synthesize', req),
+  hqCancel: () => ipcRenderer.invoke('hq:cancel'),
+  hqDownload: () => ipcRenderer.invoke('hq:download'),
+  hqCancelDownload: () => ipcRenderer.invoke('hq:cancelDownload'),
+  onHqProgress: (cb) => {
+    const fn = (_e, m) => cb(m);
+    ipcRenderer.on('hq:progress', fn);
+    return () => ipcRenderer.removeListener('hq:progress', fn);
+  },
+  onHqDownloadProgress: (cb) => {
+    const fn = (_e, m) => cb(m);
+    ipcRenderer.on('hq:downloadProgress', fn);
+    return () => ipcRenderer.removeListener('hq:downloadProgress', fn);
+  },
   llmDownload: () => ipcRenderer.invoke('llm:download'),
   llmCancelDownload: () => ipcRenderer.invoke('llm:cancelDownload'),
   onLlmDownloadProgress: (cb) => {

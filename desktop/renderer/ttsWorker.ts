@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import { env } from '@huggingface/transformers';
+import { AutoTokenizer, env } from '@huggingface/transformers';
 import { KokoroTTS } from 'kokoro-js';
 import * as ort from 'onnxruntime-web';
 import type { LocalSynthesisRequest } from '../../src/services/localTts';
@@ -9,6 +9,7 @@ import { splitForSpeech } from './splitText';
 export type WorkerReply =
   | { id: number; type: 'progress'; message: string }
   | { id: number; type: 'done'; pcm: Float32Array; sampleRate: number }
+  | { id: number; type: 'tokens'; ids: number[] }
   | { id: number; type: 'error'; message: string };
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
@@ -86,11 +87,24 @@ async function synthesize(req: LocalSynthesisRequest, progress: (m: string) => v
 
 // onnxruntime 세션은 동시에 실행할 수 없으므로 요청을 순서대로 처리합니다.
 let queue: Promise<void> = Promise.resolve();
-scope.onmessage = (e: MessageEvent<LocalSynthesisRequest & { id: number }>) => {
+// 고품질 음성(Chatterbox)용 토크나이저. 합성 자체는 메인 프로세스의 네이티브 엔진이 합니다.
+let hqTokenizer: ReturnType<typeof AutoTokenizer.from_pretrained> | null = null;
+async function tokenizeForHq(text: string): Promise<number[]> {
+  hqTokenizer ??= AutoTokenizer.from_pretrained('chatterbox');
+  const tok = await hqTokenizer;
+  const ids = (await tok(text)).input_ids.data as BigInt64Array;
+  return Array.from(ids, Number);
+}
+
+scope.onmessage = (e: MessageEvent<(LocalSynthesisRequest | { tokenize: string }) & { id: number }>) => {
   const { id, ...req } = e.data;
   const reply = (m: WorkerReply, transfer: Transferable[] = []) => scope.postMessage(m, transfer);
   queue = queue.then(async () => {
     try {
+      if ('tokenize' in req) {
+        reply({ id, type: 'tokens', ids: await tokenizeForHq(req.tokenize) });
+        return;
+      }
       const out = await synthesize(req, (message) => reply({ id, type: 'progress', message }));
       reply({ id, type: 'done', ...out }, [out.pcm.buffer]);
     } catch (err) {

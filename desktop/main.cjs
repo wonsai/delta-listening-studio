@@ -239,6 +239,141 @@ handle('llm:download', async () => {
 });
 handle('llm:cancelDownload', () => llmDownload?.abort());
 
+// ── 고품질 영어 음성(Chatterbox Turbo): 모델은 사용자가 버튼을 눌렀을 때만 받고, 합성은 이 PC 안에서만 합니다.
+const HQ = require('./models.lock.json').hqVoice;
+const HQ_BYTES = HQ.files.reduce((n, f) => n + f.bytes, 0);
+const HQ_VOICE_DIR = path.join(__dirname, 'voice-hq', 'voices').replace('app.asar', 'app.asar.unpacked');
+const HQ_VOICES = new Set(['af_heart', 'af_bella', 'af_sarah', 'bf_emma', 'am_michael', 'am_adam', 'am_fenrir', 'bm_george']);
+const hqDirs = () => [path.join(app.isPackaged ? process.resourcesPath : __dirname, 'voice-hq-model'), path.join(app.getPath('userData'), 'voice-hq-model')];
+const hqComplete = (dir) => HQ.files.every((f) => fs.existsSync(path.join(dir, f.path)) && fs.statSync(path.join(dir, f.path)).size === f.bytes);
+const hqModelDir = () => hqDirs().find(hqComplete) || null;
+const hq = { proc: null, ready: null, jobs: new Map(), idle: null, nextId: 1 };
+let hqDownload = null;
+
+function hqStatus() {
+  const installed = Boolean(hqModelDir());
+  return { status: 'ok', installed, enabled: installed && readSettings().hqVoice === true, bytes: HQ_BYTES };
+}
+
+function stopHq() {
+  clearTimeout(hq.idle);
+  hq.proc?.kill();
+  hq.proc = null;
+  hq.ready = null;
+}
+
+function startHq() {
+  if (hq.ready) return hq.ready;
+  const proc = utilityProcess.fork(path.join(__dirname, 'hq-worker.cjs'), [], { serviceName: 'DELTA Voice', stdio: 'ignore' });
+  hq.proc = proc;
+  hq.ready = new Promise((resolve, reject) => {
+    proc.on('message', (m) => {
+      if (m.type === 'ready') return resolve(proc);
+      const job = hq.jobs.get(m.id);
+      if (!job) return;
+      if (m.type === 'stage' || m.type === 'progress') {
+        win?.webContents.send('hq:progress', { ...m, id: job.clientId });
+        return;
+      }
+      hq.jobs.delete(m.id);
+      if (m.type === 'done') job.resolve({ status: 'done', pcm: m.pcm, sampleRate: m.sampleRate, complete: m.complete });
+      else job.resolve(m.canceled ? { status: 'canceled' } : { status: 'error', message: `고품질 음성 오류: ${m.message}` });
+    });
+    proc.on('exit', (code) => {
+      if (hq.proc === proc) {
+        hq.proc = null;
+        hq.ready = null;
+      }
+      const message = `고품질 음성 엔진이 중단되었습니다. 메모리가 부족할 수 있습니다. [코드 ${code}]`;
+      reject(new Error(message));
+      for (const job of hq.jobs.values()) job.resolve({ status: 'error', message });
+      hq.jobs.clear();
+    });
+  });
+  hq.ready.catch(() => {});
+  return hq.ready;
+}
+
+handle('hq:status', hqStatus);
+handle('hq:setEnabled', (on) => {
+  writeSettings({ hqVoice: on === true });
+  if (on !== true) stopHq();
+  return hqStatus();
+});
+
+async function hqRun(req) {
+  const modelDir = hqModelDir();
+  if (!modelDir) return { status: 'error', message: '고품질 음성 모델이 설치되어 있지 않습니다.' };
+  const ids = Array.isArray(req?.inputIds) ? req.inputIds : [];
+  if (!HQ_VOICES.has(req?.voice) || ids.length === 0 || ids.length > 1000 || !ids.every((n) => Number.isInteger(n) && n >= 0 && n < 60000)) {
+    return { status: 'error', message: '합성 요청이 올바르지 않습니다.' };
+  }
+  const maxSeconds = Math.max(4, Math.min(60, Number(req.maxSeconds) || 30));
+  let proc;
+  try {
+    proc = await startHq();
+  } catch (e) {
+    return { status: 'error', message: e.message };
+  }
+  clearTimeout(hq.idle);
+  const id = hq.nextId++;
+  const result = await new Promise((resolve) => {
+    hq.jobs.set(id, { resolve, clientId: String(req.id || '') });
+    proc.postMessage({ type: 'synth', id, inputIds: ids, voice: req.voice, maxSeconds, modelDir, voiceDir: HQ_VOICE_DIR });
+  });
+  // 5분 동안 쓰지 않으면 메모리를 돌려줍니다.
+  if (hq.jobs.size === 0) hq.idle = setTimeout(stopHq, 5 * 60 * 1000);
+  return result;
+}
+handle('hq:synthesize', hqRun);
+handle('hq:cancel', () => {
+  for (const id of hq.jobs.keys()) hq.proc?.postMessage({ type: 'cancel', id });
+});
+
+handle('hq:download', async () => {
+  if (hqDownload) return { status: 'error', message: '이미 내려받는 중입니다.' };
+  const dir = hqDirs()[1];
+  const stat = await fs.promises.statfs(app.getPath('userData'));
+  if (stat.bavail * stat.bsize < HQ_BYTES * 1.1) {
+    return { status: 'error', message: `디스크 여유 공간이 부족합니다. ${(HQ_BYTES / 1e9).toFixed(1)}GB 이상 필요합니다.` };
+  }
+  hqDownload = new AbortController();
+  try {
+    let before = 0;
+    for (const f of HQ.files) {
+      const dest = path.join(dir, f.path);
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      const ok = fs.existsSync(dest) && fs.statSync(dest).size === f.bytes && (await net.sha256File(dest)) === f.sha256;
+      if (!ok) {
+        fs.rmSync(dest, { force: true });
+        await net.download({
+          url: `https://huggingface.co/${HQ.repo}/resolve/${HQ.revision}/${f.path}`,
+          hosts: LLM_HOSTS,
+          dest,
+          bytes: f.bytes,
+          sha256: f.sha256,
+          signal: hqDownload.signal,
+          onProgress: (p) => {
+            const done = before + p.done;
+            win?.webContents.send('hq:downloadProgress', { phase: p.phase, done, total: HQ_BYTES });
+            win?.setProgressBar(done / HQ_BYTES);
+          },
+        });
+      }
+      before += f.bytes;
+    }
+    writeSettings({ hqVoice: true });
+    return hqStatus();
+  } catch (e) {
+    if (hqDownload.signal.aborted) return { status: 'canceled' };
+    return { status: 'error', message: `고품질 음성을 받지 못했습니다. ${net.explain(e)} 받던 부분은 남아 있어 다시 누르면 이어서 받습니다.` };
+  } finally {
+    hqDownload = null;
+    win?.setProgressBar(-1);
+  }
+});
+handle('hq:cancelDownload', () => hqDownload?.abort());
+
 function llmStatus() {
   const m = llmModel();
   return {
@@ -355,6 +490,7 @@ handle('llm:cancel', (id) => {
 });
 
 app.on('will-quit', stopLlm);
+app.on('will-quit', () => stopHq());
 
 // ── 업데이트: 프로그램이 인터넷에 접속하는 유일한 기능입니다. 대본 등 사용자 자료는 보내지 않습니다.
 const upd = { busy: false };
@@ -517,11 +653,20 @@ async function runSelfTest() {
       const r = await llmComplete({ id: 'self-test', prompt: 'Reply with one short English greeting.', maxTokens: 24, temperature: 0.2 });
       result.llm = r.status === 'done' ? { ok: r.text.trim().length > 0, text: r.text.trim() } : { ok: false, error: r.message || r.status };
     }
+    // 고품질 음성 모델이 있는 경우에만 그 엔진도 점검합니다. ("Hi, Mike. Are you still looking?")
+    if (hqModelDir()) {
+      const r = await hqRun({ id: 'self-test', voice: 'af_heart', maxSeconds: 20, inputIds: [17250, 11, 4995, 13, 4231, 345, 991, 2045, 30, 50256, 50256] });
+      result.hqVoice =
+        r.status === 'done'
+          ? { ok: r.complete && r.pcm.length > 24000 && r.pcm.some((v) => Math.abs(v) > 0.05), seconds: +(r.pcm.length / r.sampleRate).toFixed(1) }
+          : { ok: false, error: r.message || r.status };
+    }
     const okAudio = (a) => a.seconds > 1 && a.peak > 0.05;
     result.ok =
       result.isolated && result.networkBlocked && okAudio(result.english) && okAudio(result.korean) &&
       (process.platform !== 'win32' || result.vaultRoundTrip === true) &&
-      (!result.llm || result.llm.ok);
+      (!result.llm || result.llm.ok) &&
+      (!result.hqVoice || result.hqVoice.ok);
   } catch (e) {
     result = { ok: false, error: String((e && e.stack) || e) };
   }

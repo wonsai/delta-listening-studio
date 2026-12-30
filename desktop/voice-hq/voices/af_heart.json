@@ -1,0 +1,1 @@
+{"audio_features": {"dtype": "float32", "shape": [1, 151, 1024], "offset": 0}, "audio_tokens": {"dtype": "int64", "shape": [1, 223], "offset": 618496}, "speaker_embeddings": {"dtype": "float32", "shape": [1, 192], "offset": 620280}, "speaker_features": {"dtype": "float32", "shape": [1, 445, 80], "offset": 621048}}

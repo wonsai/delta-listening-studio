@@ -7,6 +7,9 @@ files:
   - preload.cjs
   - vault.cjs
   - llm-worker.mjs
+  - hq-worker.cjs
+  - hq-tts.cjs
+  - voice-hq/voices/**
   - net.cjs
   - update.cjs
   - models.lock.json
@@ -15,10 +18,16 @@ files:
   - "!node_modules/@node-llama-cpp/!(${os}-x64)/**"
   - "!node_modules/node-llama-cpp/llama/llama.cpp/**"
   - "!node_modules/node-llama-cpp/llama/localBuilds/**"
+  # 고품질 음성 실행 라이브러리(onnxruntime-node): Windows x64 실행 파일만 넣습니다.
+  - "!node_modules/onnxruntime-node/bin/napi-v*/{darwin,linux}/**"
+  - "!node_modules/onnxruntime-node/bin/napi-v*/*/arm64/**"
+  - "!node_modules/onnxruntime-node/{script,lib/**/*.ts}"
   - "!**/*.{map,md,ts,lib}"
 asarUnpack:
   - node_modules/@node-llama-cpp/**
   - node_modules/node-llama-cpp/**
+  - node_modules/onnxruntime-node/**
+  - voice-hq/**
 extraResources:
   - { from: models, to: models }
   - { from: licenses, to: licenses }

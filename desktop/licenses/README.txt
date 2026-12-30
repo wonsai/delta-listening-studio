@@ -6,6 +6,9 @@ DELTA 출제스튜디오 오프라인 - 포함된 오픈소스와 음성 모델
   특히 생성한 음성을 배포할 때 "AI(기계)로 합성한 음성"임을 분명히 밝혀야 하고,
   동의 없이 다른 사람을 사칭하는 데 쓸 수 없습니다.
 - Kokoro-82M (hexgrad, ONNX 변환 onnx-community) : Apache-2.0
+- 고품질 영어 음성: Chatterbox Turbo (Resemble AI, ONNX 변환본) : MIT (Chatterbox-MIT.txt)
+  프로그램의 [고품질 음성 받기]로 내려받습니다. 목소리는 실제 사람의 음성이 아니라
+  Kokoro 음성으로 합성한 참고 음성에서 만든 프로필을 사용합니다.
 
 [내장 AI(대본 생성)]
 - 실행 엔진: llama.cpp (MIT), node-llama-cpp (MIT)
@@ -18,7 +21,7 @@ DELTA 출제스튜디오 오프라인 - 포함된 오픈소스와 음성 모델
 - kokoro-js, transformers.js, phonemizer : Apache-2.0
 - eSpeak NG (phonemizer에 포함된 발음 변환 엔진) : GPL-3.0-or-later
   소스: https://github.com/espeak-ng/espeak-ng , https://github.com/xenova/phonemizer.js
-- ONNX Runtime Web : MIT
+- ONNX Runtime Web, ONNX Runtime (onnxruntime-node) : MIT
 - Electron : MIT (설치 폴더의 LICENSE.electron.txt, LICENSES.chromium.html)
 - Pretendard 글꼴 : SIL Open Font License (Pretendard-OFL.txt)
 

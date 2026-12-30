@@ -41,6 +41,19 @@ export interface DeltaDesktopApi {
     temperature?: number;
   }) => Promise<{ status: 'done'; text: string } | { status: 'canceled' } | VaultError>;
   llmCancel: (id: string) => Promise<unknown>;
+  /** 고품질 영어 음성(오프라인 전용) */
+  hqStatus: () => Promise<HqStatus>;
+  hqSetEnabled: (on: boolean) => Promise<HqStatus>;
+  hqSynthesize: (req: { id: string; inputIds: number[]; voice: string; maxSeconds: number }) => Promise<
+    | { status: 'done'; pcm: Float32Array; sampleRate: number; complete: boolean }
+    | { status: 'canceled' }
+    | VaultError
+  >;
+  hqCancel: () => Promise<unknown>;
+  hqDownload: () => Promise<HqStatus | { status: 'canceled' } | VaultError>;
+  hqCancelDownload: () => Promise<unknown>;
+  onHqProgress: (cb: (m: { type: 'stage' | 'progress'; id: string; stage?: 'loading'; tokens?: number }) => void) => () => void;
+  onHqDownloadProgress: (cb: (p: { phase: 'download' | 'verify'; done: number; total: number }) => void) => () => void;
   /** 권장 AI 모델을 내려받습니다. 사용자가 버튼을 눌렀을 때만 호출합니다. */
   llmDownload: () => Promise<LlmStatus | { status: 'canceled' } | VaultError>;
   llmCancelDownload: () => Promise<unknown>;
@@ -52,6 +65,15 @@ export interface DeltaDesktopApi {
         | { type: 'progress'; id: string; tokens: number }
     ) => void
   ) => () => void;
+}
+
+export interface HqStatus {
+  status: 'ok';
+  /** 모델 파일이 이 PC에 있는지 */
+  installed: boolean;
+  /** 영어 음성을 고품질 엔진으로 합성할지 */
+  enabled: boolean;
+  bytes: number;
 }
 
 export interface LlmStatus {

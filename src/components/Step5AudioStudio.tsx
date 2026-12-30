@@ -1,4 +1,5 @@
 import { OFFLINE, offlineWording } from '../edition';
+import { HqVoicePanel } from './HqVoicePanel';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -2991,6 +2992,8 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
           </div>
         </div>
       )}
+
+      {OFFLINE && <HqVoicePanel onNotify={(m) => showStudioNotice(m, 6000)} />}
 
       {/* =====================================================================
           SECTION 2: 성우 · 엔진 · 발화 속도 설정 (접기/펼치기)

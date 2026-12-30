@@ -45,9 +45,11 @@ jobs:
           $setup = (Get-ChildItem release/*.exe)[0].FullName
           Start-Process $setup -ArgumentList '/S' -Wait
           $exe = "$env:LOCALAPPDATA\Programs\DELTA Studio Offline\DELTA Studio Offline.exe"
+          # 고품질 음성 엔진도 Windows에서 실제로 돌려 봅니다. (모델은 점검용으로만 받고 설치 파일에는 넣지 않습니다)
+          node scripts/fetch-hq.mjs "$env:LOCALAPPDATA\Programs\DELTA Studio Offline\resources\voice-hq-model"
           $out = "$env:RUNNER_TEMP\selftest.json"
           $p = Start-Process $exe -ArgumentList "--self-test=$out" -PassThru
-          if (-not $p.WaitForExit(240000)) { $p.Kill(); throw 'self-test timeout' }
+          if (-not $p.WaitForExit(420000)) { $p.Kill(); throw 'self-test timeout' }
           Get-Content $out
           if (-not (Get-Content $out -Raw | ConvertFrom-Json).ok) { throw 'self-test failed' }
       - name: Publish the release (only when the owner asks for it)
