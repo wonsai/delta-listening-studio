@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, dialog, ipcMain, protocol, safeStorage, session, utilityProcess } = require('electron');
+const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, protocol, safeStorage, session, utilityProcess } = require('electron');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -383,6 +383,37 @@ function llmStatus() {
   };
 }
 
+const llmStats = { loadStart: 0, loadSeconds: null, genStart: 0, firstTokenSeconds: null, tokens: 0, tokensPerSecond: null };
+
+/** 느리거나 멈출 때 원인을 가리기 위한 정보. 대본이나 파일 내용은 들어가지 않습니다. */
+function diagnostics() {
+  const os = require('node:os');
+  const cpus = os.cpus();
+  const gb = (n) => `${(n / 1024 ** 3).toFixed(1)}GB`;
+  const num = (v, unit) => (v == null ? '기록 없음' : `${v.toFixed(1)}${unit}`);
+  const model = llmModel();
+  let disk = '';
+  try {
+    const st = fs.statfsSync(app.getPath('userData'));
+    disk = gb(st.bavail * st.bsize);
+  } catch {}
+  let power = '';
+  try {
+    power = require('electron').powerMonitor.isOnBatteryPower() ? '배터리 사용 중' : '전원 연결됨';
+  } catch {}
+  return [
+    `DELTA 출제스튜디오 오프라인 ${app.getVersion()}`,
+    `Windows: ${os.release()} · 프로그램 ${process.arch}${app.runningUnderARM64Translation ? ' (ARM PC에서 변환 실행 중: 매우 느릴 수 있음)' : ''}`,
+    `CPU: ${cpus[0]?.model || '?'} · 논리 코어 ${cpus.length}개`,
+    `메모리: 전체 ${gb(os.totalmem())} · 지금 남은 양 ${gb(os.freemem())}`,
+    `디스크 여유: ${disk || '?'} · 전원: ${power || '?'}`,
+    `AI 모델: ${model ? `${path.basename(model.file)} (${model.bundled ? '설치 폴더' : '사용자 폴더'})` : '없음'}`,
+    `AI 모델 불러오기: ${num(llmStats.loadSeconds, '초')}`,
+    `AI 첫 글자까지: ${num(llmStats.firstTokenSeconds, '초')} · 작성 속도: ${num(llmStats.tokensPerSecond, '토큰/초')} (마지막 작업 ${llmStats.tokens}토큰)`,
+    `고품질 음성: ${hqModelDir() ? (readSettings().hqVoice === true ? '켜짐' : '꺼짐') : '설치 안 됨'}`,
+  ].join('\n');
+}
+
 function stopLlm() {
   clearTimeout(llm.idle);
   llm.proc?.kill();
@@ -404,6 +435,19 @@ function startLlm() {
       const job = llm.jobs.get(m.id);
       if (!job) return;
       if (m.type === 'stage' || m.type === 'progress') {
+        // 진단용 기록: 모델을 불러오는 데 걸린 시간과 작성 속도(토큰/초)
+        const now = Date.now();
+        if (m.type === 'stage' && m.stage === 'loading') llmStats.loadStart = now;
+        else if (m.type === 'stage') {
+          if (llmStats.loadStart) llmStats.loadSeconds = (now - llmStats.loadStart) / 1000;
+          llmStats.loadStart = 0;
+          llmStats.genStart = now;
+          llmStats.firstTokenSeconds = null;
+        } else {
+          llmStats.firstTokenSeconds ??= (now - llmStats.genStart) / 1000;
+          llmStats.tokens = m.tokens;
+          llmStats.tokensPerSecond = m.tokens / Math.max(0.1, (now - llmStats.genStart) / 1000);
+        }
         win?.webContents.send('llm:progress', m);
       } else {
         llm.jobs.delete(m.id);
@@ -682,6 +726,7 @@ async function runSelfTest() {
           ? { ok: r.complete && r.pcm.length > 24000 && r.pcm.some((v) => Math.abs(v) > 0.05), seconds: +(r.pcm.length / r.sampleRate).toFixed(1) }
           : { ok: false, error: r.message || r.status };
     }
+    result.diagnostics = diagnostics().split('\n');
     const okAudio = (a) => a.seconds > 1 && a.peak > 0.05;
     result.ok =
       result.isolated && result.networkBlocked && okAudio(result.english) && okAudio(result.korean) &&
@@ -726,6 +771,22 @@ if (!selfTestArg && !app.requestSingleInstanceLock()) {
               click: (item) => writeSettings({ autoUpdateCheck: item.checked }),
             },
             { type: 'separator' },
+            {
+              label: '진단 정보 (느리거나 멈출 때)',
+              click: async () => {
+                const text = diagnostics();
+                const r = await dialog.showMessageBox(win, {
+                  type: 'info',
+                  title: '진단 정보',
+                  message: '이 PC의 실행 환경',
+                  detail: `${text}\n\n대본이나 파일 내용은 들어 있지 않습니다. AI 대본 생성을 한 번 실행한 뒤에 보면 속도가 함께 표시됩니다.`,
+                  buttons: ['복사', '닫기'],
+                  defaultId: 0,
+                  cancelId: 1,
+                });
+                if (r.response === 0) clipboard.writeText(text);
+              },
+            },
             {
               label: '버전 정보',
               click: () =>
