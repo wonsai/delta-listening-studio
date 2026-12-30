@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('deltaDesktop', {
   llmChooseModel: () => ipcRenderer.invoke('llm:chooseModel'),
   llmComplete: (req) => ipcRenderer.invoke('llm:complete', req),
   llmCancel: (id) => ipcRenderer.invoke('llm:cancel', id),
+  llmStop: () => ipcRenderer.invoke('llm:stop'),
   hqStatus: () => ipcRenderer.invoke('hq:status'),
   hqSetEnabled: (on) => ipcRenderer.invoke('hq:setEnabled', on),
   hqSynthesize: (req) => ipcRenderer.invoke('hq:synthesize', req),

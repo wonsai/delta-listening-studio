@@ -96,10 +96,11 @@ ${transcript}`;
 
 function koreanGrammar(lines: string[]): string {
   const body = lines.map((l) => `"${l.startsWith('W') ? '여' : '남'}: " t "\\n"`).join(' ');
-  // 한자·가나가 섞이지 않게 합니다.
+  // 제목은 한글·숫자·띄어쓰기만 허용합니다. (작은 모델이 "pláning" 같은 외국어 조각을 붙이는 일이 있습니다)
+  // 해석은 한글과 영문 이름·숫자·문장부호만 허용해, 한자·가나·악센트 문자가 섞이지 않게 합니다.
   return `root ::= "제목: " s "\\n" ${body}
-s ::= [^\\n\\u2600-\\u27bf\\u3040-\\u30ff\\u4e00-\\u9fff\\U0001F000-\\U0001FFFF]{2,24}
-t ::= [^\\n\\u2600-\\u27bf\\u3040-\\u30ff\\u4e00-\\u9fff\\U0001F000-\\U0001FFFF]+`;
+s ::= [\\uAC00-\\uD7A3] [\\uAC00-\\uD7A30-9 ]{1,19}
+t ::= [\\uAC00-\\uD7A3a-zA-Z0-9 .,!?'"~%:;()\\u2026\\u2018\\u2019\\u201C\\u201D-]+`;
 }
 
 const cleanLines = (text: string) =>
@@ -135,11 +136,32 @@ export async function generateAudioScriptsLocally(
 
   let step = '';
   let jobId = '';
+  // 느린 PC에서 멈춘 것처럼 보이지 않게: 경과 시간을 보여 주고, 오래 진전이 없으면 이유를 알리고 중단합니다.
+  let lastProgress = Date.now();
+  let started = Date.now();
+  let lastMessage = '';
+  let stalled = false;
+  const report = (msg: string) => {
+    lastMessage = msg;
+    onStatus?.(msg);
+  };
+  const STALL_MS = 4 * 60 * 1000;
+  const watchdog = window.setInterval(() => {
+    if (!jobId) return;
+    const idle = Date.now() - lastProgress;
+    if (idle > STALL_MS) {
+      stalled = true;
+      void api.llmStop();
+    } else if (idle > 20000 && lastMessage) {
+      onStatus?.(`${lastMessage} · ${Math.round((Date.now() - started) / 1000)}초 경과 (PC 성능에 따라 몇 분 걸릴 수 있습니다)`);
+    }
+  }, 5000);
   const unsubscribe = api.onLlmProgress((m) => {
     if (m.id !== jobId) return;
-    if (m.type === 'stage' && m.stage === 'loading') onStatus?.(`${step} · AI 모델을 메모리에 올리는 중입니다...`);
-    else if (m.type === 'stage') onStatus?.(`${step}...`);
-    else onStatus?.(`${step}... (${m.tokens}토큰 작성)`);
+    lastProgress = Date.now();
+    if (m.type === 'stage' && m.stage === 'loading') report(`${step} · AI 모델을 메모리에 올리는 중입니다...`);
+    else if (m.type === 'stage') report(`${step}...`);
+    else report(`${step}... (${m.tokens}토큰 작성)`);
   });
   const onAbort = () => void api.llmCancel(jobId);
   signal?.addEventListener('abort', onAbort);
@@ -148,8 +170,14 @@ export async function generateAudioScriptsLocally(
     if (signal?.aborted) throw new Error('생성이 중지되었습니다.');
     step = label;
     jobId = `llm-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    onStatus?.(`${label}...`);
+    lastProgress = started = Date.now();
+    report(`${label}...`);
     const r = await api.llmComplete({ id: jobId, prompt, gbnf, maxTokens, temperature });
+    if (stalled) {
+      throw new Error(
+        '이 PC에서는 내장 AI가 4분 넘게 진전이 없어 중단했습니다. 메모리(RAM)가 8GB 미만이거나 다른 프로그램이 메모리를 많이 쓰고 있을 가능성이 큽니다. 다른 프로그램을 닫고 대본 1개, 짧은 분량으로 다시 시도해 주세요.'
+      );
+    }
     if (r.status === 'canceled' || signal?.aborted) throw new Error('생성이 중지되었습니다.');
     if (r.status === 'error') throw new Error(r.message);
     return r.text;
@@ -181,10 +209,16 @@ export async function generateAudioScriptsLocally(
       const korean = cleanLines(
         await complete(`${tag}: 우리말 해석 작성 중`, koreanPrompt(transcript), koreanGrammar(lines), Math.round(req.targetWordCount * 4.5) + 150, 0.3)
       );
-      const title = (korean[0] || '').replace(/^제목:\s*/, '').replace(/["“”]/g, '').trim();
+      const title = (korean[0] || '')
+        .replace(/^제목:\s*/, '')
+        // 한글·숫자·띄어쓰기만 남깁니다.
+        .replace(/[^\uAC00-\uD7A30-9 ]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
       drafts.push({ transcript, title, koreanTranslation: korean.slice(1).join('\n') });
     }
   } finally {
+    window.clearInterval(watchdog);
     unsubscribe();
     signal?.removeEventListener('abort', onAbort);
   }

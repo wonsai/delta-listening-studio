@@ -489,6 +489,12 @@ handle('llm:cancel', (id) => {
   return { status: 'ok' };
 });
 
+// 응답이 없는 AI 엔진을 강제로 끝냅니다. 대기 중이던 요청은 오류로 돌아갑니다.
+handle('llm:stop', () => {
+  stopLlm();
+  return { status: 'ok' };
+});
+
 app.on('will-quit', stopLlm);
 app.on('will-quit', () => stopHq());
 
