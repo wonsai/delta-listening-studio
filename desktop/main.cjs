@@ -192,12 +192,52 @@ function llmModel() {
   if (s.llmModelPath && fs.existsSync(s.llmModelPath)) {
     return { file: s.llmModelPath, verified: s.llmModelSha256 === RECOMMENDED_LLM.sha256, bundled: false };
   }
-  if (fs.existsSync(BUNDLED_LLM)) {
-    // 설치 파일을 합칠 때 SHA-256을 확인하므로 여기서는 크기만 봅니다.
-    return { file: BUNDLED_LLM, verified: fs.statSync(BUNDLED_LLM).size === RECOMMENDED_LLM.bytes, bundled: true };
+  // 설치할 때 함께 들어간 모델, 그다음 프로그램에서 내려받은 모델. 둘 다 받을 때 SHA-256을 확인했으므로 크기만 봅니다.
+  for (const file of [BUNDLED_LLM, downloadedLlm()]) {
+    if (fs.existsSync(file)) return { file, verified: fs.statSync(file).size === RECOMMENDED_LLM.bytes, bundled: true };
   }
   return null;
 }
+
+// ── AI 모델 내려받기: 사용자가 버튼을 눌렀을 때만, 정해진 주소에서 받아 SHA-256으로 검증합니다.
+const downloadedLlm = () => path.join(app.getPath('userData'), 'llm', RECOMMENDED_LLM.file);
+const LLM_HOSTS = [/^huggingface\.co$/, /^[a-z0-9.-]+\.hf\.co$/];
+const LLM_URL = `https://huggingface.co/${RECOMMENDED_LLM.repo}/resolve/${RECOMMENDED_LLM.revision}/${RECOMMENDED_LLM.file}`;
+let llmDownload = null;
+
+handle('llm:download', async () => {
+  if (llmDownload) return { status: 'error', message: '이미 내려받는 중입니다.' };
+  const dest = downloadedLlm();
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  const fsStat = await fs.promises.statfs(path.dirname(dest));
+  const have = fs.existsSync(`${dest}.part`) ? fs.statSync(`${dest}.part`).size : 0;
+  if (fsStat.bavail * fsStat.bsize + have < RECOMMENDED_LLM.bytes * 1.05) {
+    return { status: 'error', message: `디스크 여유 공간이 부족합니다. ${(RECOMMENDED_LLM.bytes / 1e9).toFixed(1)}GB 이상 필요합니다.` };
+  }
+  llmDownload = new AbortController();
+  try {
+    await net.download({
+      url: LLM_URL,
+      hosts: LLM_HOSTS,
+      dest,
+      bytes: RECOMMENDED_LLM.bytes,
+      sha256: RECOMMENDED_LLM.sha256,
+      signal: llmDownload.signal,
+      onProgress: (p) => {
+        win?.webContents.send('llm:downloadProgress', p);
+        win?.setProgressBar(p.phase === 'download' ? p.done / p.total : 2);
+      },
+    });
+    return llmStatus();
+  } catch (e) {
+    if (llmDownload.signal.aborted) return { status: 'canceled' };
+    return { status: 'error', message: `AI 모델을 받지 못했습니다. ${net.explain(e)} 받던 부분은 남아 있어 다시 누르면 이어서 받습니다.` };
+  } finally {
+    llmDownload = null;
+    win?.setProgressBar(-1);
+  }
+});
+handle('llm:cancelDownload', () => llmDownload?.abort());
 
 function llmStatus() {
   const m = llmModel();

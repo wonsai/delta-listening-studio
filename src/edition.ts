@@ -41,6 +41,10 @@ export interface DeltaDesktopApi {
     temperature?: number;
   }) => Promise<{ status: 'done'; text: string } | { status: 'canceled' } | VaultError>;
   llmCancel: (id: string) => Promise<unknown>;
+  /** 권장 AI 모델을 내려받습니다. 사용자가 버튼을 눌렀을 때만 호출합니다. */
+  llmDownload: () => Promise<LlmStatus | { status: 'canceled' } | VaultError>;
+  llmCancelDownload: () => Promise<unknown>;
+  onLlmDownloadProgress: (cb: (p: { phase: 'download' | 'verify'; done: number; total: number }) => void) => () => void;
   onLlmProgress: (
     cb: (
       m:

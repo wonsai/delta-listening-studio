@@ -9,6 +9,13 @@ contextBridge.exposeInMainWorld('deltaDesktop', {
   llmChooseModel: () => ipcRenderer.invoke('llm:chooseModel'),
   llmComplete: (req) => ipcRenderer.invoke('llm:complete', req),
   llmCancel: (id) => ipcRenderer.invoke('llm:cancel', id),
+  llmDownload: () => ipcRenderer.invoke('llm:download'),
+  llmCancelDownload: () => ipcRenderer.invoke('llm:cancelDownload'),
+  onLlmDownloadProgress: (cb) => {
+    const fn = (_e, m) => cb(m);
+    ipcRenderer.on('llm:downloadProgress', fn);
+    return () => ipcRenderer.removeListener('llm:downloadProgress', fn);
+  },
   onLlmProgress: (cb) => {
     const fn = (_e, m) => cb(m);
     ipcRenderer.on('llm:progress', fn);
