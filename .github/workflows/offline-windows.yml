@@ -52,19 +52,27 @@ jobs:
           if (-not $p.WaitForExit(420000)) { $p.Kill(); throw 'self-test timeout' }
           Get-Content $out
           if (-not (Get-Content $out -Raw | ConvertFrom-Json).ok) { throw 'self-test failed' }
-      - name: Check release tag does not already exist
+      - name: Check release tag and SignPath configuration
+        id: release-prep
         if: github.event_name == 'workflow_dispatch' && inputs.publish
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ORG_ID: ${{ secrets.SIGNPATH_ORG_ID }}
         run: |
           version=$(node -p "require('./desktop/package.json').version")
           tag="offline-v$version"
           # 같은 버전을 두 번 공개하지 않습니다. 새로 공개하려면 version을 올리세요.
           if gh release view "$tag" >/dev/null 2>&1; then echo "$tag already released"; exit 1; fi
+          if [ -n "$SIGNPATH_API_TOKEN" ] && [ -n "$SIGNPATH_ORG_ID" ]; then
+            echo "signpath_enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signpath_enabled=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Upload unsigned installer artifact for SignPath
         id: upload-unsigned
-        if: github.event_name == 'workflow_dispatch' && inputs.publish && secrets.SIGNPATH_API_TOKEN != '' && secrets.SIGNPATH_ORG_ID != ''
+        if: steps.release-prep.outputs.signpath_enabled == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: unsigned-installer
@@ -72,7 +80,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
       - name: Sign installer via SignPath Foundation
-        if: github.event_name == 'workflow_dispatch' && inputs.publish && secrets.SIGNPATH_API_TOKEN != '' && secrets.SIGNPATH_ORG_ID != ''
+        if: steps.release-prep.outputs.signpath_enabled == 'true'
         uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -83,7 +91,7 @@ jobs:
           wait-for-completion: true
           output-artifact-directory: desktop/release-signed
       - name: Replace unsigned installer with signed installer
-        if: github.event_name == 'workflow_dispatch' && inputs.publish && secrets.SIGNPATH_API_TOKEN != '' && secrets.SIGNPATH_ORG_ID != ''
+        if: steps.release-prep.outputs.signpath_enabled == 'true'
         shell: pwsh
         run: |
           $signed = (Get-ChildItem desktop/release-signed -Recurse -Filter '*.exe')[0]
