@@ -47,9 +47,16 @@ jobs:
           $exe = "$env:LOCALAPPDATA\Programs\DELTA Studio Offline\DELTA Studio Offline.exe"
           # 고품질 음성 엔진도 Windows에서 실제로 돌려 봅니다. (모델은 점검용으로만 받고 설치 파일에는 넣지 않습니다)
           node scripts/fetch-hq.mjs "$env:LOCALAPPDATA\Programs\DELTA Studio Offline\resources\voice-hq-model"
+          # 내장 AI(대본 생성)도 Windows에서 실제 모델로 돌려 시간을 잽니다. (모델은 점검용으로만 받습니다)
+          $llm = node -p "const l=require('./models.lock.json').llm; l.repo+'/resolve/'+l.revision+'/'+l.file+'|'+l.file+'|'+l.sha256"
+          $repoPath, $file, $sha = $llm.Split('|')
+          $dir = "$env:LOCALAPPDATA\Programs\DELTA Studio Offline\resources\llm"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          curl.exe -fsSL --retry 5 --retry-all-errors -o "$dir\$file" "https://huggingface.co/$repoPath"
+          if ((Get-FileHash "$dir\$file" -Algorithm SHA256).Hash.ToLower() -ne $sha) { throw 'llm model hash mismatch' }
           $out = "$env:RUNNER_TEMP\selftest.json"
           $p = Start-Process $exe -ArgumentList "--self-test=$out" -PassThru
-          if (-not $p.WaitForExit(420000)) { $p.Kill(); throw 'self-test timeout' }
+          if (-not $p.WaitForExit(900000)) { $p.Kill(); throw 'self-test timeout' }
           Get-Content $out
           if (-not (Get-Content $out -Raw | ConvertFrom-Json).ok) { throw 'self-test failed' }
       - name: Check release tag and SignPath configuration

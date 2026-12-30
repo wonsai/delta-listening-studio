@@ -394,7 +394,7 @@ function startLlm() {
   if (llm.ready) return llm.ready;
   const proc = utilityProcess.fork(path.join(__dirname, 'llm-worker.mjs'), [], {
     serviceName: 'DELTA AI',
-    stdio: 'ignore',
+    stdio: process.env.DELTA_DEBUG ? 'inherit' : 'ignore',
     env: { ...process.env, NODE_LLAMA_CPP_SKIP_DOWNLOAD: 'true' },
   });
   llm.proc = proc;
@@ -650,8 +650,23 @@ async function runSelfTest() {
     }
     // AI 모델을 지정해 둔 경우에만 내장 AI도 점검합니다.
     if (llmModel()) {
+      const t0 = Date.now();
       const r = await llmComplete({ id: 'self-test', prompt: 'Reply with one short English greeting.', maxTokens: 24, temperature: 0.2 });
-      result.llm = r.status === 'done' ? { ok: r.text.trim().length > 0, text: r.text.trim() } : { ok: false, error: r.message || r.status };
+      result.llm = r.status === 'done' ? { ok: r.text.trim().length > 0, text: r.text.trim(), seconds: (Date.now() - t0) / 1000 } : { ok: false, error: r.message || r.status };
+      // 실제 대본 생성과 같은 형식 제한(문법)을 걸어, 걸리는 시간도 함께 기록합니다.
+      if (result.llm.ok) {
+        const line = '[^\\n]+';
+        const t1 = Date.now();
+        const g = await llmComplete({
+          id: 'self-test-2',
+          prompt: 'You write scripts for English listening tests. Write ONE dialogue between a woman and a man about choosing a club at school. Every line starts with "W: " or "M: ". Write 6 lines, about 80 words in total.',
+          gbnf: `root ::= a b a b a b\na ::= "W: " ${line} "\\n"\nb ::= "M: " ${line} "\\n"`,
+          maxTokens: 220,
+          temperature: 0.8,
+        });
+        result.llmScript = g.status === 'done' ? { ok: /^W: /.test(g.text), seconds: (Date.now() - t1) / 1000, words: g.text.split(/\s+/).length, text: g.text.slice(0, 200) } : { ok: false, error: g.message || g.status };
+        result.llm.ok = result.llmScript.ok;
+      }
     }
     // 고품질 음성 모델이 있는 경우에만 그 엔진도 점검합니다. ("Hi, Mike. Are you still looking?")
     if (hqModelDir()) {
