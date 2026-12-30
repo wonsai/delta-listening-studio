@@ -38,7 +38,7 @@
 - [Run workflow] 버튼은 이 워크플로 파일이 기본 브랜치(main)에 있을 때만 보입니다. 그 전에는 GitHub의 Releases > Draft a new release에서 태그 `offline-v<버전>`을 만들고, 설치 파일과 `node scripts/make-update-manifest.mjs`로 만든 `latest.json`을 직접 올려 공개합니다.
 - 릴리스는 누구나 내려받을 수 있습니다. 릴리스의 설치 파일에는 AI 모델이 들어 있지 않고, 업데이트 설치는 이미 설치된 모델을 그대로 씁니다.
 - 이 저장소에서 다른 용도의 릴리스를 "Latest"로 만들면 업데이트 확인이 그 릴리스를 보게 되어 실패합니다.
-- 코드 서명이 없으므로 업데이트의 신뢰는 GitHub 계정과 HTTPS에 달려 있습니다. 두 GitHub 계정 모두 2단계 인증을 켜 두세요.
+- 코드 서명: Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). 자세한 내용은 [CODE_SIGNING_POLICY.md](../CODE_SIGNING_POLICY.md)를 참고하세요. (GitHub Secrets에 SIGNPATH_API_TOKEN, SIGNPATH_ORG_ID가 설정되어 있으면 릴리스 워크플로가 설치 파일을 서명한 뒤 latest.json을 생성합니다.)
 
 ## 만들기 (이때만 인터넷 필요, Node.js 22)
 

@@ -2,7 +2,7 @@ name: Build offline Windows app
 
 # 브랜치에 올리면: Windows에서 빌드, 설치, 자체 점검만 합니다(파일을 남기지 않음).
 # 공개는 저장소 주인이 직접 합니다: Actions 탭 > 이 워크플로 > [Run workflow]에서 publish를 체크.
-# 그러면 자체 점검을 통과한 설치 파일을 GitHub 릴리스(offline-v<버전>)로 공개합니다.
+# 그러면 자체 점검을 통과한 설치 파일을 (SignPath 시크릿이 있으면 코드 서명 후) GitHub 릴리스(offline-v<버전>)로 공개합니다.
 # 프로그램의 [도움말 > 업데이트 확인]은 이 릴리스의 latest.json을 읽습니다.
 on:
   push:
@@ -52,7 +52,7 @@ jobs:
           if (-not $p.WaitForExit(420000)) { $p.Kill(); throw 'self-test timeout' }
           Get-Content $out
           if (-not (Get-Content $out -Raw | ConvertFrom-Json).ok) { throw 'self-test failed' }
-      - name: Publish the release (only when the owner asks for it)
+      - name: Check release tag does not already exist
         if: github.event_name == 'workflow_dispatch' && inputs.publish
         shell: bash
         env:
@@ -62,5 +62,44 @@ jobs:
           tag="offline-v$version"
           # 같은 버전을 두 번 공개하지 않습니다. 새로 공개하려면 version을 올리세요.
           if gh release view "$tag" >/dev/null 2>&1; then echo "$tag already released"; exit 1; fi
+      - name: Upload unsigned installer artifact for SignPath
+        id: upload-unsigned
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && secrets.SIGNPATH_API_TOKEN != '' && secrets.SIGNPATH_ORG_ID != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-installer
+          path: desktop/release/*.exe
+          if-no-files-found: error
+          retention-days: 1
+      - name: Sign installer via SignPath Foundation
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && secrets.SIGNPATH_API_TOKEN != '' && secrets.SIGNPATH_ORG_ID != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORG_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'delta-listening-studio' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: desktop/release-signed
+      - name: Replace unsigned installer with signed installer
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && secrets.SIGNPATH_API_TOKEN != '' && secrets.SIGNPATH_ORG_ID != ''
+        shell: pwsh
+        run: |
+          $signed = (Get-ChildItem desktop/release-signed -Recurse -Filter '*.exe')[0]
+          if (-not $signed) { throw 'Signed installer not found in desktop/release-signed' }
+          $sig = Get-AuthenticodeSignature $signed.FullName
+          Write-Output "Signature status: $($sig.Status), Subject: $($sig.SignerCertificate.Subject)"
+          if ($sig.Status -ne 'Valid') { throw "Invalid signature status: $($sig.Status)" }
+          Remove-Item desktop/release/*.exe -Force
+          Copy-Item $signed.FullName desktop/release/ -Force
+      - name: Publish the release (only when the owner asks for it)
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./desktop/package.json').version")
+          tag="offline-v$version"
           node desktop/scripts/make-update-manifest.mjs
           gh release create "$tag" --target "$GITHUB_SHA" desktop/release/*.exe desktop/release/latest.json --title "DELTA 출제스튜디오 오프라인 $version" --notes "설치된 프로그램은 [도움말 > 업데이트 확인]으로 업데이트됩니다. 이 설치 파일에는 AI 모델이 들어 있지 않습니다." --latest
