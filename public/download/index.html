@@ -58,7 +58,7 @@ h1{font-size:clamp(44px,8.8vw,104px);line-height:1.04;font-weight:800;letter-spa
   </div>
   <div class="win"><div>
     <svg viewBox="0 0 1180 34" aria-hidden="true"><text x="16" y="22" font-size="13" fill="#555">DELTA 출제스튜디오 오프라인</text><path d="M1062 17h11M1106 12h10v10h-10zM1150 12l10 10m0-10-10 10" fill="none" stroke="#555" stroke-width="1.2"/></svg>
-    <img src="studio.webp" width="2200" height="1375" alt="듣기 음성 편집 스튜디오 화면. 다섯 문항의 음원과 차임벨이 타임라인에 놓여 있다.">
+    <img src="studio.webp" width="2200" height="1375" alt="듣기 음성 편집 스튜디오 화면. 시작 안내와 발문, 네 지문의 음원이 타임라인에 놓여 있다.">
   </div></div>
 </header>
 
@@ -74,8 +74,20 @@ h1{font-size:clamp(44px,8.8vw,104px);line-height:1.04;font-weight:800;letter-spa
 </style>
 <section class="time">
   <div class="in"><h2>문항 사이 간격까지<br>한눈에.</h2><p>문항을 늘어놓고 대기 시간과 차임벨, 안내 방송을 끼워 넣으세요. 완성되면 MP3 하나로 저장합니다.</p></div>
-  <figure><img src="timeline.webp" width="1490" height="378" alt="문항 음원이 10초 간격으로 놓인 타임라인"></figure>
+  <figure><img src="timeline.webp" width="1490" height="378" alt="시작 안내, 발문, 지문 음원이 음파와 함께 놓인 타임라인"></figure>
 </section>
+
+<style>
+.help{padding-top:clamp(80px,11vw,150px)}
+.help .in{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:36px clamp(32px,5vw,72px);align-items:center}
+.help p{margin-top:20px;font-size:clamp(18px,1.9vw,21px);color:var(--sub);text-wrap:pretty}
+.help img{width:100%;border-radius:24px;box-shadow:0 24px 70px rgba(20,40,80,.22)}
+@media(max-width:760px){.help .in{grid-template-columns:minmax(0,1fr);text-align:center}}
+</style>
+<section class="help"><div class="in">
+  <div><h2>처음이어도<br>도우미와 함께.</h2><p>지금 정할 곳만 밝게 비춰 줍니다. 시작 안내부터 지문별 발문과 반복 횟수, 문제 풀 시간, 종료 안내까지 묻는 대로 고르면 됩니다.</p></div>
+  <img src="helper.webp" width="1560" height="1130" alt="1번 지문만 밝게 비추고 몇 번 들려줄지 묻는 스튜디오 도우미">
+</div></section>
 
 <style>
 .more{padding-block:clamp(80px,11vw,150px)}
