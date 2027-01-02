@@ -19,26 +19,40 @@ const shot = (n) => page.screenshot({ path: path.join(out, `${n}.png`) });
 try {
   await page.getByRole('dialog', { name: '사용법 안내' }).getByRole('button', { name: '건너뛰기' }).click();
   await page.getByRole('button', { name: /접속하기/ }).click();
-  await page.getByRole('button', { name: /음원 생성 시작하기/ }).click();
-  await page.getByRole('button', { name: /대본이 있어요/ }).click();
+  // 시작 화면: 두 가지 모드와 정보 처리 안내
+  await page.getByRole('region', { name: '정보 처리 안내' }).waitFor();
+  assert.match(await page.getByRole('region', { name: '정보 처리 안내' }).innerText(), /외부로 전송하지 않습니다/);
+  await shot('w0-start');
+  const ready = Boolean((await page.evaluate(() => window.deltaDesktop.llmStatus())).model);
+  // 음원 생성 모드: 바로 붙여넣기 화면
+  await page.getByRole('button', { name: /음원 생성 모드/ }).click();
   await page.getByRole('button', { name: '예시로 연습해 보기' }).click();
   await shot('w1-paste');
   await page.getByRole('button', { name: '이전' }).click();
-  await page.getByRole('button', { name: /AI에게 써 달라고/ }).click();
-  await shot('w2-ai1');
-  await page.getByRole('button', { name: '다음' }).click();
-  await page.getByRole('button', { name: '학교 축제 부스 준비' }).click();
-  await shot('w3-ai2');
-  await page.getByRole('button', { name: '다음' }).click();
-  await page.waitForTimeout(600);
-  await shot('w4-ai3');
-  // AI 모델이 없으면 [대본 만들기]는 눌리지 않아야 합니다.
-  const ready = (await page.evaluate(() => window.deltaDesktop.llmStatus())).model;
-  assert.equal(await page.getByRole('button', { name: '대본 만들기' }).isDisabled(), !ready);
+  // AI 모드: 엔진이 없으면 내려받기 안내가 먼저 나오고, 다른 모델 파일을 고르는 기능은 없어야 합니다.
+  await page.getByRole('button', { name: /AI 모드/ }).click();
+  if (!ready) {
+    await page.getByRole('region', { name: 'AI 엔진 내려받기' }).waitFor();
+    await shot('w2-ai-download');
+    assert.equal(await page.getByRole('button', { name: /파일 선택|모델 변경/ }).count(), 0);
+    assert.equal(await page.evaluate(() => 'llmChooseModel' in window.deltaDesktop), false);
+    await page.getByRole('button', { name: '나중에' }).click();
+  } else {
+    await shot('w2-ai1');
+    await page.getByRole('button', { name: '다음' }).click();
+    await page.getByRole('button', { name: '학교 축제 부스 준비' }).click();
+    await shot('w3-ai2');
+    await page.getByRole('button', { name: '다음' }).click();
+    await page.waitForTimeout(600);
+    await shot('w4-ai3');
+    assert.equal(await page.getByRole('button', { name: '대본 만들기' }).isEnabled(), true);
+    await page.getByRole('button', { name: '첫 화면', exact: false }).first().click().catch(() => {});
+  }
   // 고급 화면으로 갔다가 돌아올 수 있어야 합니다.
+  await page.getByRole('button', { name: /음원 생성 모드/ }).click().catch(() => {});
   await page.getByRole('button', { name: /고급 화면/ }).click();
   await page.getByRole('button', { name: '간편 화면으로' }).click();
-  await page.getByText('영어 대본을 어떻게 준비할까요?').waitFor();
+  await page.getByText('영어 대본을 붙여 넣어 주세요').waitFor();
   // 도움말 메뉴에서 안내를 다시 열 수 있어야 합니다.
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('app:showTutorial'));
   await page.getByRole('dialog', { name: '사용법 안내' }).waitFor();

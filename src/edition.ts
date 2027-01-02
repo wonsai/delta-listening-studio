@@ -32,7 +32,6 @@ export interface DeltaDesktopApi {
   unlockProject: (password: string) => Promise<OpenProjectResult>;
   /** 내장 AI(로컬 LLM) */
   llmStatus: () => Promise<LlmStatus>;
-  llmChooseModel: () => Promise<LlmStatus | { status: 'canceled' } | VaultError>;
   llmComplete: (req: {
     id: string;
     prompt: string;

@@ -51,10 +51,9 @@ await shot('1-intro');
 const text = await page.locator('body').innerText();
 assert.doesNotMatch(text, /Gemini|API 키|AI로/);
 await page.getByRole('button', { name: /접속하기/ }).click();
-await page.getByRole('button', { name: /음원 생성 시작하기/ }).click();
+await page.getByRole('button', { name: /음원 생성 모드/ }).click();
 await shot('2-script');
 assert.doesNotMatch(await page.locator('body').innerText(), /Gemini|API 키/);
-await page.getByRole('button', { name: /대본이 있어요/ }).click();
 await shot('2b-paste');
 await page.getByLabel('영어 대본').fill(
   `W: Hi, Tom. Are you going to the ${SECRET} exhibition on Saturday?\nM: Yes, I am. It starts at ten thirty in the morning.`

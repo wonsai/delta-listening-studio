@@ -186,15 +186,11 @@ const BUNDLED_LLM = path.join(app.isPackaged ? process.resourcesPath : __dirname
 
 function llmModel() {
   const dev = !app.isPackaged && process.env.DELTA_LLM_MODEL;
-  const s = readSettings();
   if (dev && fs.existsSync(dev)) return { file: dev, verified: false, bundled: false };
-  // 사용자가 다른 모델을 직접 골랐다면 그것을, 아니면 내장 모델을 씁니다.
-  if (s.llmModelPath && fs.existsSync(s.llmModelPath)) {
-    return { file: s.llmModelPath, verified: s.llmModelSha256 === RECOMMENDED_LLM.sha256, bundled: false };
-  }
+  // 지정된 AI 엔진(Gemma)만 씁니다. 다른 모델 파일을 고르는 기능은 없습니다.
   // 설치할 때 함께 들어간 모델, 그다음 프로그램에서 내려받은 모델. 둘 다 받을 때 SHA-256을 확인했으므로 크기만 봅니다.
   for (const file of [BUNDLED_LLM, downloadedLlm()]) {
-    if (fs.existsSync(file)) return { file, verified: fs.statSync(file).size === RECOMMENDED_LLM.bytes, bundled: true };
+    if (fs.existsSync(file) && fs.statSync(file).size === RECOMMENDED_LLM.bytes) return { file, verified: true, bundled: true };
   }
   return null;
 }
@@ -475,32 +471,9 @@ function startLlm() {
 
 handle('llm:status', llmStatus);
 
-handle('llm:chooseModel', async () => {
-  const r = await dialog.showOpenDialog(win, {
-    title: 'AI 모델 파일(.gguf) 선택',
-    filters: [{ name: 'AI 모델 (GGUF)', extensions: ['gguf'] }],
-    properties: ['openFile', 'dontAddToRecent'],
-  });
-  if (r.canceled || !r.filePaths[0]) return { status: 'canceled' };
-  const file = r.filePaths[0];
-  const fd = fs.openSync(file, 'r');
-  const magic = Buffer.alloc(4);
-  fs.readSync(fd, magic, 0, 4, 0);
-  fs.closeSync(fd);
-  if (magic.toString('latin1') !== 'GGUF') {
-    return { status: 'error', message: 'GGUF 형식의 AI 모델 파일이 아닙니다. 내려받기가 끝난 .gguf 파일을 골라 주세요.' };
-  }
-  const size = fs.statSync(file).size;
-  // 권장 모델과 크기가 같을 때만 해시를 계산해 변조·손상 여부를 확인합니다.
-  const sha = size === RECOMMENDED_LLM.bytes ? await net.sha256File(file) : '';
-  stopLlm();
-  writeSettings({ llmModelPath: file, llmModelSha256: sha });
-  return llmStatus();
-});
-
 async function llmComplete(req) {
   const model = llmModel();
-  if (!model) return { status: 'error', message: 'AI 모델 파일이 설정되지 않았습니다.' };
+  if (!model) return { status: 'error', message: 'AI 엔진이 설치되어 있지 않습니다. 시작 화면의 [AI 모드]에서 먼저 내려받아 주세요.' };
   clearTimeout(llm.idle);
   let proc;
   try {

@@ -6,7 +6,6 @@ contextBridge.exposeInMainWorld('deltaDesktop', {
   openProject: () => ipcRenderer.invoke('vault:open'),
   unlockProject: (password) => ipcRenderer.invoke('vault:unlock', password),
   llmStatus: () => ipcRenderer.invoke('llm:status'),
-  llmChooseModel: () => ipcRenderer.invoke('llm:chooseModel'),
   llmComplete: (req) => ipcRenderer.invoke('llm:complete', req),
   llmCancel: (id) => ipcRenderer.invoke('llm:cancel', id),
   llmStop: () => ipcRenderer.invoke('llm:stop'),

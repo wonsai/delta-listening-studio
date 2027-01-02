@@ -29,21 +29,12 @@ VIAddVersionKey "LegalCopyright" "DELTA"
 Section
   SetOutPath "$INSTDIR"
   File /r "${APPFILES}"
-  ; 내장 AI 모델: 용량(약 2.5GB)이 설치 파일 한도(2GB)를 넘으므로 설치 파일 옆에 둔 파일을 설치합니다.
-  ; 통째 파일(.gguf)이 있으면 복사하고, 두 조각(.part1, .part2)이 있으면 이어 붙입니다.
-  ; 업데이트 설치처럼 옆에 모델이 없으면 건너뛰고, 이미 설치된 모델을 그대로 씁니다.
-  IfFileExists "$EXEDIR\${MODEL}" 0 model_parts
-    DetailPrint "AI 모델을 설치하는 중입니다 (약 2.5GB). 잠시 기다려 주세요..."
+  ; AI 엔진(약 2.5GB)은 설치 파일에 넣을 수 없어(2GB 한도) 프로그램의 [AI 모드]에서 내려받습니다.
+  ; 인터넷이 없는 PC를 위해: 설치 파일과 같은 폴더에 모델 파일을 두면 함께 설치합니다.
+  IfFileExists "$EXEDIR\${MODEL}" 0 model_done
+    DetailPrint "AI 엔진을 설치하는 중입니다 (약 2.5GB). 잠시 기다려 주세요..."
     CreateDirectory "$INSTDIR\resources\llm"
     CopyFiles /SILENT "$EXEDIR\${MODEL}" "$INSTDIR\resources\llm\${MODEL}"
-    Goto model_done
-  model_parts:
-  IfFileExists "$EXEDIR\${MODEL}.part1" 0 model_done
-  IfFileExists "$EXEDIR\${MODEL}.part2" 0 model_done
-    DetailPrint "AI 모델을 설치하는 중입니다 (약 2.5GB). 잠시 기다려 주세요..."
-    CreateDirectory "$INSTDIR\resources\llm"
-    nsExec::Exec 'cmd /c copy /b /y "$EXEDIR\${MODEL}.part1"+"$EXEDIR\${MODEL}.part2" "$INSTDIR\resources\llm\${MODEL}"'
-    Pop $0
   model_done:
   WriteUninstaller "$INSTDIR\제거.exe"
   CreateShortcut "$DESKTOP\${NAME}.lnk" "$INSTDIR\${EXE}"

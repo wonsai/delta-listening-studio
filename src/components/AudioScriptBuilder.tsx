@@ -34,6 +34,8 @@ import {
 } from '../services/wordUtils';
 
 interface AudioScriptBuilderProps {
+  /** 오프라인 시작 화면에서 고른 모드 */
+  entry?: 'ai' | 'paste';
   items: ListeningItem[];
   apiKey: string;
   onChangeItems: (nextItems: ListeningItem[]) => void;
@@ -89,6 +91,7 @@ function renumber(list: ListeningItem[]): ListeningItem[] {
 }
 
 export const AudioScriptBuilder: React.FC<AudioScriptBuilderProps> = ({
+  entry = 'paste',
   items,
   apiKey,
   onChangeItems,
@@ -243,7 +246,7 @@ export const AudioScriptBuilder: React.FC<AudioScriptBuilderProps> = ({
 
   const handleGenerateAiScripts = async () => {
     if (OFFLINE && !localAiReady) {
-      const msg = 'AI 모델 파일이 아직 지정되지 않았습니다. 위의 [AI 모델 파일 선택]을 먼저 눌러 주세요.';
+      const msg = 'AI 엔진이 아직 설치되어 있지 않습니다. 위의 [AI 모델 받기]를 먼저 눌러 주세요.';
       setGenError(msg);
       onNotify('error', msg);
       return;
@@ -335,6 +338,7 @@ export const AudioScriptBuilder: React.FC<AudioScriptBuilderProps> = ({
   if (easyMode) {
     return (
       <EasyScriptWizard
+        entry={entry}
         items={items}
         onChangeItems={onChangeItems}
         createEmptyItem={createEmptyAudioScriptItem}

@@ -29,8 +29,9 @@ try {
   await page.getByPlaceholder('지원단 비밀번호 입력').fill('delta');
   await page.getByRole('button', { name: /지원단 모드 켜기/ }).click();
   await page.getByRole('button', { name: /접속하기/ }).click();
-  await noAi('작업 선택');
-  await page.getByRole('button', { name: /문항 생성 시작하기/ }).click();
+  // 시작 화면에는 내장 'AI 모드'가 있으므로, 외부 AI 서비스 문구만 없으면 됩니다.
+  assert.doesNotMatch(await page.locator('body').innerText(), /Gemini|API 키|ChatGPT/, '작업 선택');
+  await page.getByRole('button', { name: /문항 출제 모드/ }).click();
   await noAi('1단계');
   await page.screenshot({ path: path.join(out, 's1.png') });
   await page.getByRole('button', { name: /다음/ }).last().click();

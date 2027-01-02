@@ -124,7 +124,7 @@ export async function generateAudioScriptsLocally(
   if (!api) throw new Error('이 기능은 설치형 프로그램에서만 사용할 수 있습니다.');
   const status = await api.llmStatus();
   if (!status.model) {
-    throw new Error('AI 모델 파일이 아직 설정되지 않았습니다. 위의 [AI 모델 파일 선택]에서 먼저 지정해 주세요.');
+    throw new Error('AI 엔진이 아직 설치되어 있지 않습니다. 시작 화면의 [AI 모드]에서 먼저 내려받아 주세요.');
   }
 
   const count = Math.max(1, Math.min(5, Math.round(req.count || 1)));

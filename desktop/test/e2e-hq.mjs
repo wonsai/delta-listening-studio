@@ -32,8 +32,7 @@ await app.evaluate(({ session }, dir) => {
 
 await page.getByRole('dialog', { name: '사용법 안내' }).getByRole('button', { name: '건너뛰기' }).click();
 await page.getByRole('button', { name: /접속하기/ }).click();
-await page.getByRole('button', { name: /음원 생성 시작하기/ }).click();
-await page.getByRole('button', { name: /대본이 있어요/ }).click();
+await page.getByRole('button', { name: /음원 생성 모드/ }).click();
 await page.getByLabel('영어 대본').fill(
   'W: Hi, Mike. Are you still looking for a part-time job this summer?\nM: Yes, I am. I applied to the bookstore downtown, but I haven\'t heard back yet.'
 );

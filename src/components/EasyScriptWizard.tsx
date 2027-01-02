@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Loader2, PenLine, Pencil, Plus, Sparkles, Square, Trash2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Loader2, Pencil, Plus, Sparkles, Square, Trash2 } from 'lucide-react';
 import { ListeningItem, VocabLevelId } from '../types/assessment';
 import { TEXT_TYPES, VOCAB_LEVELS } from '../data/taxonomy';
 import { generateAudioScriptsOnly } from '../services/geminiService';
@@ -15,10 +15,12 @@ import { LocalAiPanel } from './LocalAiPanel';
 
 /**
  * 오프라인 버전의 간편 화면: 대본 준비를 한 번에 한 가지만 묻는 단계로 나눕니다.
- * 시작(방법 고르기) → 직접 입력 또는 AI 생성 → 확인 → 음성 만들기
+ * (시작 화면에서 모드 선택) → 직접 입력 또는 AI 생성 → 확인 → 음성 만들기
  * 모든 기능을 한 화면에서 쓰려면 [고급 화면]으로 바꿀 수 있습니다.
  */
 interface Props {
+  /** 시작 화면에서 고른 모드: AI가 대본 작성 / 가진 대본 붙여넣기 */
+  entry: 'ai' | 'paste';
   items: ListeningItem[];
   onChangeItems: (next: ListeningItem[]) => void;
   createEmptyItem: (itemNo: number) => ListeningItem;
@@ -28,7 +30,7 @@ interface Props {
   onNotify: (type: 'success' | 'error' | 'info', message: string) => void;
 }
 
-type Screen = 'start' | 'paste' | 'ai' | 'review';
+type Screen = 'paste' | 'ai' | 'review';
 
 const SAMPLE = `W: Hi, Minho. Are you ready for tomorrow's club festival?
 M: Almost! I just need to print out the poster for our booth.
@@ -56,9 +58,9 @@ const chip = (on: boolean) =>
     on ? 'border-[#09396A] bg-[#F4F8FD] text-[#09396A]' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
   }`;
 
-export const EasyScriptWizard: React.FC<Props> = ({ items, onChangeItems, createEmptyItem, onNext, onBack, onAdvanced, onNotify }) => {
+export const EasyScriptWizard: React.FC<Props> = ({ entry, items, onChangeItems, createEmptyItem, onNext, onBack, onAdvanced, onNotify }) => {
   const scripts = items.filter(hasText);
-  const [screen, setScreen] = useState<Screen>(scripts.length > 0 ? 'review' : 'start');
+  const [screen, setScreen] = useState<Screen>(entry === 'ai' ? 'ai' : scripts.length > 0 ? 'review' : 'paste');
 
   // 직접 입력
   const [editId, setEditId] = useState<string | null>(null);
@@ -121,7 +123,7 @@ export const EasyScriptWizard: React.FC<Props> = ({ items, onChangeItems, create
     if (target?.audioUrl) URL.revokeObjectURL(target.audioUrl);
     const next = renumber(scripts.filter((it) => it.id !== id));
     onChangeItems(next);
-    if (next.length === 0) setScreen('start');
+    if (next.length === 0) setScreen(entry);
   };
 
   const generate = async () => {
@@ -171,30 +173,6 @@ export const EasyScriptWizard: React.FC<Props> = ({ items, onChangeItems, create
 
   return (
     <div className="max-w-3xl mx-auto space-y-4">
-      {screen === 'start' && (
-        <div className={card}>
-          {header('1단계 · 대본 준비', '영어 대본을 어떻게 준비할까요?', '둘 중 하나를 눌러 주세요. 나중에 다른 방법으로 더 추가할 수 있습니다.')}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <button type="button" onClick={() => openPaste()} className="text-left p-6 rounded-2xl border-2 border-slate-200 hover:border-emerald-600 hover:bg-emerald-50/40 transition">
-              <PenLine className="w-8 h-8 text-emerald-700 mb-3" />
-              <div className="text-lg font-extrabold text-slate-900">대본이 있어요</div>
-              <div className="text-sm text-slate-600 mt-1">가지고 있는 영어 대본을 붙여 넣습니다.</div>
-            </button>
-            <button type="button" onClick={() => setScreen('ai')} className="text-left p-6 rounded-2xl border-2 border-slate-200 hover:border-[#09396A] hover:bg-[#F4F8FD] transition">
-              <Sparkles className="w-8 h-8 text-[#09396A] mb-3" />
-              <div className="text-lg font-extrabold text-slate-900">AI에게 써 달라고 할게요</div>
-              <div className="text-sm text-slate-600 mt-1">주제만 알려 주면 이 PC의 AI가 대본을 씁니다.</div>
-            </button>
-          </div>
-          <div className="flex justify-between mt-6">
-            <button type="button" onClick={scripts.length > 0 ? () => setScreen('review') : onBack} className={ghostBtn}>
-              <ArrowLeft className="w-4 h-4" />
-              이전
-            </button>
-          </div>
-        </div>
-      )}
-
       {screen === 'paste' && (
         <div className={card}>
           {header(
@@ -247,7 +225,7 @@ export const EasyScriptWizard: React.FC<Props> = ({ items, onChangeItems, create
             />
           </label>
           <div className="flex justify-between mt-6">
-            <button type="button" onClick={() => setScreen(scripts.length > 0 ? 'review' : 'start')} className={ghostBtn}>
+            <button type="button" onClick={() => (scripts.length > 0 ? setScreen('review') : onBack())} className={ghostBtn}>
               <ArrowLeft className="w-4 h-4" />
               이전
             </button>
@@ -363,7 +341,7 @@ export const EasyScriptWizard: React.FC<Props> = ({ items, onChangeItems, create
               <div className="flex justify-between mt-6">
                 <button
                   type="button"
-                  onClick={() => (aiStep > 1 ? setAiStep(aiStep - 1) : setScreen(scripts.length > 0 ? 'review' : 'start'))}
+                  onClick={() => (aiStep > 1 ? setAiStep(aiStep - 1) : scripts.length > 0 ? setScreen('review') : onBack())}
                   className={ghostBtn}
                 >
                   <ArrowLeft className="w-4 h-4" />

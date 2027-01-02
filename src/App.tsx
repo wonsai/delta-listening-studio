@@ -33,6 +33,7 @@ import { LandingIntro } from './components/LandingIntro';
 import { StudioModeSelector } from './components/StudioModeSelector';
 import { AudioScriptBuilder } from './components/AudioScriptBuilder';
 import { Tutorial } from './components/Tutorial';
+import { OfflineStart } from './components/OfflineStart';
 import { Step1TypeGrade } from './components/Step1TypeGrade';
 import { Step2Parameters } from './components/Step2Parameters';
 import { Step3Editor } from './components/Step3Editor';
@@ -137,6 +138,8 @@ export const App: React.FC = () => {
   const [supportPassError, setSupportPassError] = useState<string>('');
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>('select');
   const [audioStep, setAudioStep] = useState<1 | 2>(1);
+  // 오프라인 시작 화면에서 고른 모드: 'ai'(AI가 대본 작성) 또는 'paste'(가진 대본으로 음원 생성)
+  const [audioEntry, setAudioEntry] = useState<'ai' | 'paste'>('paste');
   const [currentStep, setCurrentStep] = useState<number>(1);
   const isPoppingHistoryRef = useRef<boolean>(false);
   const historyInitializedRef = useRef<boolean>(false);
@@ -1212,7 +1215,28 @@ export const App: React.FC = () => {
       )}
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
-        {workspaceMode === 'select' && (
+        {workspaceMode === 'select' && OFFLINE && (
+          <OfflineStart
+            existingItemCount={items.length}
+            supportTeamMode={supportTeamMode}
+            onSelectAudio={() => {
+              setAudioEntry('paste');
+              setWorkspaceMode('audio');
+              setAudioStep(1);
+            }}
+            onSelectAi={() => {
+              setAudioEntry('ai');
+              setWorkspaceMode('audio');
+              setAudioStep(1);
+            }}
+            onSelectExam={() => {
+              setWorkspaceMode('exam');
+              setCurrentStep(1);
+            }}
+            onNotify={showNotice}
+          />
+        )}
+        {workspaceMode === 'select' && !OFFLINE && (
           <StudioModeSelector
             existingItemCount={items.length}
             supportTeamMode={supportTeamMode}
@@ -1229,6 +1253,7 @@ export const App: React.FC = () => {
 
         {workspaceMode === 'audio' && audioStep === 1 && (
           <AudioScriptBuilder
+            entry={audioEntry}
             items={items}
             apiKey={apiKey}
             onChangeItems={(next) => {

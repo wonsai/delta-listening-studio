@@ -11,7 +11,11 @@ const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'delta-llm-
 assert.ok(process.env.DELTA_LLM_MODEL, 'DELTA_LLM_MODEL 필요');
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'delta-profile-'));
 // 패키징된 프로그램은 개발용 환경 변수를 읽지 않으므로, 사용자가 모델을 고른 상태(설정 파일)를 만들어 둡니다.
-if (process.env.DELTA_APP_EXE) fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ llmModelPath: process.env.DELTA_LLM_MODEL }));
+// 설치본 점검: 프로그램이 내려받은 위치(사용자 폴더의 llm)에 모델을 둡니다.
+if (process.env.DELTA_APP_EXE) {
+  fs.mkdirSync(path.join(profile, 'llm'), { recursive: true });
+  fs.copyFileSync(process.env.DELTA_LLM_MODEL, path.join(profile, 'llm', path.basename(process.env.DELTA_LLM_MODEL)));
+}
 const app = await _electron.launch({
   executablePath: process.env.DELTA_APP_EXE || require('electron'),
   args: [...(process.env.DELTA_APP_EXE ? [] : [path.resolve(import.meta.dirname, '..')]), '--no-sandbox', `--user-data-dir=${profile}`],
@@ -24,7 +28,7 @@ let failed = null;
 try {
   await page.getByRole('dialog', { name: '사용법 안내' }).getByRole('button', { name: '건너뛰기' }).click();
   await page.getByRole('button', { name: /음원 스튜디오 접속하기/ }).click();
-  await page.getByRole('button', { name: /음원 생성 시작하기/ }).click();
+  await page.getByRole('button', { name: /음원 생성 모드/ }).click();
   // 이 점검은 모든 기능이 한 화면에 있는 고급 화면에서 진행합니다.
   await page.getByRole('button', { name: /고급 화면/ }).click();
 

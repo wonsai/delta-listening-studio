@@ -12,7 +12,7 @@ DELTA 출제스튜디오 오프라인 - 포함된 오픈소스와 음성 모델
 
 [내장 AI(대본 생성)]
 - 실행 엔진: llama.cpp (MIT), node-llama-cpp (MIT)
-- AI 모델 파일(.gguf)은 설치 파일 옆에 둔 조각(.part1, .part2)으로 함께 설치되거나, 프로그램의 [AI 모델 받기]로 내려받습니다.
+- AI 모델 파일(.gguf)은 프로그램의 [AI 모델 받기]로 내려받습니다.
   Gemma 3 4B (Google, ggml-org 변환본)는 Gemma 이용 약관(ai.google.dev/gemma/terms)을 따릅니다.
   AI가 쓴 대본은 틀리거나 어색할 수 있으므로 반드시 검토한 뒤 사용하세요.
 
