@@ -45,6 +45,10 @@ export interface DeltaDesktopApi {
   /** 처음 실행 안내 */
   tutorialSeen: () => Promise<boolean>;
   setTutorialSeen: () => Promise<unknown>;
+  /** 프로그램에 들어 있는 사용 설명서를 별도 창으로 엽니다. */
+  openManual: () => Promise<unknown>;
+  /** 버그 신고·개선 요청: PC의 메일 프로그램을 열거나 주소를 복사합니다. */
+  feedback: () => Promise<{ status: 'ok' | 'copied' | 'canceled' }>;
   onShowTutorial: (cb: () => void) => () => void;
   /** 고품질 영어 음성(오프라인 전용) */
   hqStatus: () => Promise<HqStatus>;

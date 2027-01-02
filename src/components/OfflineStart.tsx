@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Download, FileText, Loader2, Mic2, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowRight, BookOpen, Download, FileText, Loader2, MessageSquareWarning, Mic2, ShieldCheck, Sparkles } from 'lucide-react';
 import type { LlmStatus } from '../edition';
 
 const gb = (bytes: number) => `${(bytes / 1e9).toFixed(1)}GB`;
@@ -162,9 +162,32 @@ export const OfflineStart: React.FC<Props> = ({ existingItemCount, supportTeamMo
           <li>음성 합성과 AI 대본 작성은 모두 이 PC에 설치된 엔진이 하고, 외부 서버를 쓰지 않습니다.</li>
           <li>인터넷은 업데이트 확인·내려받기와 AI 엔진 내려받기(처음 한 번)에만 씁니다. 이때도 대본이나 파일 내용은 보내지 않습니다.</li>
           <li>작업 내용을 자동으로 저장하지 않으며, 프로그램을 닫으면 지워집니다. [암호화 저장]으로 저장한 파일은 암호화됩니다.</li>
+          <li>[버그 신고 · 개선 요청]은 이 PC의 메일 프로그램을 열 뿐이며, 대본이나 파일 내용을 메일에 넣지 않습니다.</li>
           <li>내보낸 MP3 등의 파일은 암호화되지 않습니다. 시험 전까지 직접 안전하게 보관해 주세요.</li>
         </ul>
       </section>
+
+      <div className="flex flex-wrap items-center justify-center gap-3">
+        <button
+          type="button"
+          onClick={() => void window.deltaDesktop?.openManual()}
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-extrabold text-[#09396A] bg-white border-2 border-slate-200 hover:border-[#09396A]"
+        >
+          <BookOpen className="w-4 h-4" />
+          사용 설명서 보기
+        </button>
+        <button
+          type="button"
+          onClick={async () => {
+            const r = await window.deltaDesktop?.feedback();
+            if (r?.status === 'copied') onNotify('info', '받는 주소를 복사했습니다. 쓰시는 메일에 붙여 넣어 주세요.');
+          }}
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-extrabold text-slate-700 bg-white border-2 border-slate-200 hover:border-slate-500"
+        >
+          <MessageSquareWarning className="w-4 h-4" />
+          버그 신고 · 개선 요청
+        </button>
+      </div>
     </div>
   );
 };

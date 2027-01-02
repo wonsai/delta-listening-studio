@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, protocol, safeStorage, session, utilityProcess } = require('electron');
+const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, protocol, safeStorage, session, shell, utilityProcess } = require('electron');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -622,7 +622,93 @@ async function checkForUpdate({ manual }) {
 }
 
 
+// ── 사용 설명서: 프로그램에 들어 있는 페이지를 별도 창으로 엽니다. (외부 통신·저장 없음)
+let manualWin = null;
+let appSession = null;
+function openManual() {
+  if (manualWin && !manualWin.isDestroyed()) {
+    manualWin.show();
+    manualWin.focus();
+    return;
+  }
+  manualWin = new BrowserWindow({
+    width: 1180,
+    height: 860,
+    minWidth: 640,
+    minHeight: 480,
+    title: 'DELTA 출제스튜디오 오프라인 사용 설명서',
+    backgroundColor: '#F5F7FA',
+    autoHideMenuBar: true,
+    webPreferences: {
+      session: appSession,
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webviewTag: false,
+      spellcheck: false,
+      devTools: !app.isPackaged,
+    },
+  });
+  manualWin.setMenuBarVisibility(false);
+  const wc = manualWin.webContents;
+  wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+  wc.on('will-navigate', (e) => {
+    if (!e.url.startsWith(`${ORIGIN}/manual/`)) e.preventDefault();
+  });
+  manualWin.on('closed', () => {
+    manualWin = null;
+  });
+  void manualWin.loadURL(`${ORIGIN}/manual/manual.html`);
+}
+handle('app:openManual', () => openManual());
+
+// ── 버그 신고 · 개선 요청: PC의 메일 프로그램을 열 뿐, 이 프로그램이 직접 보내지 않습니다.
+// 메일에는 버전과 Windows 정보만 미리 적고, 대본이나 파일 내용은 넣지 않습니다.
+const FEEDBACK_EMAIL = 'wonsanggo@gmail.com';
+async function openFeedback() {
+  const r = await dialog.showMessageBox(win, {
+    type: 'question',
+    title: '버그 신고 · 개선 요청',
+    message: '버그 신고 · 개선 요청',
+    detail:
+      `받는 주소: ${FEEDBACK_EMAIL}\n\n` +
+      '[메일 쓰기]를 누르면 이 PC의 메일 프로그램이 열립니다. 메일 프로그램이 없으면 [주소 복사]를 눌러 쓰시는 메일에 붙여 넣어 주세요.\n\n' +
+      '· 프로그램은 버전 정보만 미리 적어 두며, 대본이나 파일 내용은 넣지 않습니다.\n' +
+      '· 시험 대본이나 문항 내용은 메일에 적지 말아 주세요.',
+    buttons: ['메일 쓰기', '주소 복사', '취소'],
+    defaultId: 0,
+    cancelId: 2,
+    noLink: true,
+  });
+  if (r.response === 1) {
+    clipboard.writeText(FEEDBACK_EMAIL);
+    return { status: 'copied' };
+  }
+  if (r.response !== 0) return { status: 'canceled' };
+  const subject = `[DELTA 출제스튜디오 오프라인 ${app.getVersion()}] 버그 신고 / 개선 요청`;
+  const body = [
+    '구분: (버그 신고 / 개선 요청)',
+    '',
+    '어떤 화면에서 무엇을 했을 때, 어떻게 되었는지 적어 주세요.',
+    '',
+    '',
+    '────────',
+    `프로그램 버전: ${app.getVersion()}`,
+    `Windows: ${require('node:os').release()} (${process.arch})`,
+    '※ 시험 대본이나 문항 내용은 적지 말아 주세요.',
+  ].join('\r\n');
+  try {
+    await shell.openExternal(`mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`);
+    return { status: 'ok' };
+  } catch {
+    clipboard.writeText(FEEDBACK_EMAIL);
+    return { status: 'copied' };
+  }
+}
+handle('app:feedback', openFeedback);
+
 function createWindow(ses) {
+  appSession = ses;
   win = new BrowserWindow({
     width: 1360,
     height: 900,
@@ -743,7 +829,9 @@ if (!selfTestArg && !app.requestSingleInstanceLock()) {
         {
           label: '도움말',
           submenu: [
+            { label: '사용 설명서', accelerator: 'F1', click: () => openManual() },
             { label: '사용법 다시 보기', click: () => win?.webContents.send('app:showTutorial') },
+            { label: '버그 신고 · 개선 요청...', click: () => void openFeedback() },
             { type: 'separator' },
             { label: '업데이트 확인...', enabled: app.isPackaged, click: () => void checkForUpdate({ manual: true }) },
             {

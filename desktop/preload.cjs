@@ -11,6 +11,8 @@ contextBridge.exposeInMainWorld('deltaDesktop', {
   llmStop: () => ipcRenderer.invoke('llm:stop'),
   tutorialSeen: () => ipcRenderer.invoke('app:tutorialSeen'),
   setTutorialSeen: () => ipcRenderer.invoke('app:setTutorialSeen'),
+  openManual: () => ipcRenderer.invoke('app:openManual'),
+  feedback: () => ipcRenderer.invoke('app:feedback'),
   onShowTutorial: (cb) => {
     const fn = () => cb();
     ipcRenderer.on('app:showTutorial', fn);

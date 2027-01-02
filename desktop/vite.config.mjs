@@ -48,6 +48,8 @@ const offline = () => ({
         .replace('/src/main.tsx', '/desktop/renderer/main.ts'),
   },
   closeBundle() {
+    // 프로그램에 넣는 사용 설명서(정적 페이지)
+    if (fs.existsSync(path.join(here, 'app'))) fs.cpSync(path.join(here, 'manual'), path.join(here, 'app/manual'), { recursive: true });
     // wasmPaths로 /ort/ 를 지정하므로 Vite가 복사한 중복 wasm은 지웁니다.
     const assets = path.join(here, 'app/assets');
     // 워커 번들이 먼저 끝날 때는 아직 폴더가 없습니다.
