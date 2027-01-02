@@ -39,6 +39,8 @@ await page.getByLabel('영어 대본').fill(
 await page.getByRole('button', { name: '이 대본 저장' }).click();
 await page.getByText('대본 1개가 준비되었습니다').waitFor();
 await page.getByRole('button', { name: /다음: 음성 만들기/ }).click();
+// 도우미 권유는 닫고 직접 진행합니다.
+await page.getByRole('button', { name: '혼자 할게요' }).click();
 const toggle = page.getByRole('switch', { name: '고품질 영어 음성 사용' });
 await toggle.waitFor();
 assert.equal(await toggle.getAttribute('aria-checked'), 'false', '처음에는 꺼져 있어야 함');

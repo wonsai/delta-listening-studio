@@ -70,7 +70,8 @@ const INITIAL_PARAMS: GenerationParams = {
   grade: '1학년',
   subject: '공통영어1',
   evalPurpose: '정기시험',
-  assessmentTitle: '2026학년도 1학기 영어듣기 평가 출제 원안',
+  // 오프라인 버전은 음원만 만들므로 방송과 파일 이름에 쓰는 시험 이름으로 둡니다.
+  assessmentTitle: OFFLINE ? '2027학년도 1학기 영어듣기 평가' : '2026학년도 1학기 영어듣기 평가 출제 원안',
   schoolName: '',
   itemCount: 4,
   questionFormatMode: 'auto',

@@ -62,6 +62,8 @@ await page.getByRole('button', { name: '이 대본 저장' }).click();
 await page.getByText('대본 1개가 준비되었습니다').waitFor();
 await shot('2c-review');
 await page.getByRole('button', { name: /다음: 음성 만들기/ }).click();
+// 도우미 권유는 닫고 직접 진행합니다.
+await page.getByRole('button', { name: '혼자 할게요' }).click();
 await page.waitForTimeout(500);
 await shot('3-studio');
 const voice = page.getByRole('button', { name: /음성 합성 엔진/ });

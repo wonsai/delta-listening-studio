@@ -1,4 +1,8 @@
 import { OFFLINE, offlineWording } from '../edition';
+import { StudioCoach } from './StudioCoach';
+
+// 도우미 안내는 프로그램을 켠 뒤 한 번만 먼저 권합니다. (그 뒤에는 버튼으로 엽니다)
+let coachOffered = false;
 import { HqVoicePanel } from './HqVoicePanel';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -228,7 +232,14 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
   const setProgressText = (text: string) => setProgressTextRaw(offlineWording(text));
   const [errorMessage, setErrorMessage] = useState('');
   const [buildingCombined, setBuildingCombined] = useState(false);
-  const [showVoiceSettings, setShowVoiceSettings] = useState(true);
+  const [showVoiceSettings, setShowVoiceSettings] = useState(!OFFLINE);
+  // 도우미: 지금 설명하는 곳만 밝게 보여 주며 방송 순서를 하나씩 함께 정합니다.
+  const [coachOpen, setCoachOpen] = useState(false);
+  const [coachOffer, setCoachOffer] = useState(OFFLINE && !coachOffered);
+  const closeCoachOffer = () => {
+    coachOffered = true;
+    setCoachOffer(false);
+  };
   const [introModalState, setIntroModalState] = useState<{
     itemId: string;
     draftPrompt: string;
@@ -333,6 +344,13 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
 
   // 디코딩된 실제 오디오 길이 및 파형 피크 캐시
   const [metricsById, setMetricsById] = useState<Record<string, DecodedAudioMetrics>>({});
+  const unmountedRef = useRef(false);
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+    };
+  }, []);
   const decodedBlobRef = useRef<Record<string, Blob>>({});
 
   // 타임라인 실시간 재생 상태
@@ -481,7 +499,6 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
 
   // 오디오 Blob 디코딩 (문항 본문 + 분리된 차임/안내 + 커스텀 클립)
   useEffect(() => {
-    let cancelled = false;
     const allSources: Array<{ id: string; blob?: Blob }> = [
       ...items.map((it) => ({ id: it.id, blob: it.audioMainBlob ?? it.audioBlob })),
       ...Array.from(partClipMap.values()).map((p) => ({ id: p.id, blob: p.audioBlob })),
@@ -494,15 +511,17 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
       decodedBlobRef.current[id] = blob;
       decodeAudioMetrics(blob, 56)
         .then((metrics) => {
-          if (cancelled) return;
+          // 다른 클립이 바뀌어 이 효과가 다시 실행되어도, 같은 음원의 분석 결과는 버리지 않습니다.
+          // (버리면 그 클립은 다시 분석되지 않아 음파가 끝내 표시되지 않습니다.)
+          if (unmountedRef.current || decodedBlobRef.current[id] !== blob) return;
           setMetricsById((prev) => ({ ...prev, [id]: metrics }));
         })
-        .catch(() => {});
+        .catch(() => {
+          // 실패하면 다음 기회에 다시 분석할 수 있게 표시를 지웁니다.
+          if (decodedBlobRef.current[id] === blob) delete decodedBlobRef.current[id];
+        });
     });
 
-    return () => {
-      cancelled = true;
-    };
   }, [items, partClipMap, customClips]);
 
   // 언마운트 시 재생만 정리 (커스텀 클립 Object URL은 단계 이동 후 복귀 시에도 유지되도록 App에서 관리)
@@ -695,6 +714,27 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
           ? [...slicedPeaks, 0.05, 0.05, ...slicedPeaks]
           : slicedPeaks;
 
+      const clipWidthPx = isPause
+        ? Math.min(340, Math.max(124, Math.round(effectiveDurationSec * pxPerSec)))
+        : Math.max(
+            part?.kind === 'chime' || custom?.kind === 'chime_custom'
+              ? 124
+              : part?.kind === 'intro_part'
+              ? 136
+              : 132,
+            Math.round(effectiveDurationSec * pxPerSec)
+          );
+      // 막대 하나에 4px(막대 2 + 간격 2)는 있어야 보입니다. 폭이 좁으면 막대 수를 줄여 묶습니다.
+      const maxBars = Math.max(8, Math.floor((clipWidthPx - 22) / 4));
+      const fittedPeaks =
+        displayPeaks.length <= maxBars
+          ? displayPeaks
+          : Array.from({ length: maxBars }, (_, b) => {
+              const from = Math.floor((b * displayPeaks.length) / maxBars);
+              const to = Math.max(from + 1, Math.floor(((b + 1) * displayPeaks.length) / maxBars));
+              return Math.max(...displayPeaks.slice(from, to));
+            });
+
       nodes.push({
         id,
         kind: item ? 'item' : part ? part.kind : custom!.kind,
@@ -739,17 +779,8 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
         gapAfterSec,
         gapEndSec,
         isActualDuration: isPause || Boolean(metrics),
-        peaks: displayPeaks,
-        clipWidthPx: isPause
-          ? Math.min(340, Math.max(124, Math.round(effectiveDurationSec * pxPerSec)))
-          : Math.max(
-              part?.kind === 'chime' || custom?.kind === 'chime_custom'
-                ? 124
-                : part?.kind === 'intro_part'
-                ? 136
-                : 132,
-              Math.round(effectiveDurationSec * pxPerSec)
-            ),
+        peaks: fittedPeaks,
+        clipWidthPx,
         gapWidthPx: isLast ? 0 : Math.max(46, Math.round(gapAfterSec * pxPerSec)),
       });
     });
@@ -1158,14 +1189,14 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
   const handleInsertIntroForItem = async (
     item: ListeningItem,
     promptOverride?: string
-  ) => {
+  ): Promise<boolean> => {
     const promptText = (promptOverride ?? item.questionPrompt ?? '').trim();
     if (!promptText) {
       setIntroModalState({
         itemId: item.id,
         draftPrompt: item.questionPrompt || '',
       });
-      return;
+      return false;
     }
     onUpdateItemPrompt?.(item.id, promptText);
     setErrorMessage('');
@@ -1213,10 +1244,12 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
       }
       onSetCombinedAudio(null);
       setIntroModalState(null);
+      return true;
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? err.message : '문항 안내 음성 생성 중 오류가 발생했습니다.'
       );
+      return false;
     } finally {
       setSynthesizingId(null);
       setProgressText('');
@@ -1416,12 +1449,15 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
     }
   };
 
+  // 방송에서 읽을 시험 이름: 문서 제목의 "출제 원안" 같은 꼬리말은 읽지 않습니다.
+  const spokenTitle =
+    (params.assessmentTitle || '').replace(/\s*출제\s*원안\s*$/, '').trim() || '영어듣기 평가';
   const getDefaultBroadcastScript = (kind: 'intro' | 'outro' | 'announce'): string => {
     if (kind === 'intro') {
-      return `지금부터 ${params.assessmentTitle || '영어듣기 평가'}를 시작합니다. 안내 방송이 끝난 후 1번 문항이 시작됩니다.`;
+      return `지금부터 ${spokenTitle}를 시작합니다.`;
     }
     if (kind === 'outro') {
-      return `이상으로 ${params.assessmentTitle || '영어듣기 평가'}를 모두 마치겠습니다. 수고하셨습니다.`;
+      return `이상으로 ${spokenTitle}를 모두 마치겠습니다. 수고하셨습니다.`;
     }
     return '이제 다음 문제로 넘어가겠습니다. 각 문항을 잘 듣고 답하시기 바랍니다.';
   };
@@ -1450,27 +1486,31 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
   };
 
   // 모달에서 입력한 커스텀 멘트로 시작/종료/중간 안내 방송 음성 생성 또는 교체 (한국어는 무료 한국어 TTS 우선 사용!)
-  const handleGenerateBroadcastFromModal = async (chimeOnly = false) => {
-    if (!broadcastModalState) return;
+  const handleGenerateBroadcastFromModal = async (
+    chimeOnly = false,
+    direct?: NonNullable<typeof broadcastModalState>
+  ): Promise<boolean> => {
+    const request = direct ?? broadcastModalState;
+    if (!request) return false;
     const {
       kind,
       editingClipId,
       anchorNodeId,
       insertPosition = 'after',
       includeChime,
-    } = broadcastModalState;
-    const script = broadcastModalState.draftScript.trim();
+    } = request;
+    const script = request.draftScript.trim();
 
     if (!chimeOnly && !script) {
       setErrorMessage('안내 방송 멘트를 입력해 주세요.');
-      return;
+      return false;
     }
 
     const hasKorean = /[가-힣]/.test(script);
     const hasEnglish = /[A-Za-z]/.test(script);
     if (!chimeOnly && !hasKorean && !hasEnglish) {
       setErrorMessage('읽을 한국어 또는 영어 문장을 입력해 주세요.');
-      return;
+      return false;
     }
 
     setErrorMessage('');
@@ -1578,11 +1618,13 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
 
       onSetCombinedAudio(null);
       setBroadcastModalState(null);
+      return true;
     } catch (err) {
       setBroadcastModalState((prev) => (prev ? { ...prev, busy: false } : null));
       setErrorMessage(
         err instanceof Error ? err.message : `${title} 음성 생성 중 오류가 발생했습니다.`
       );
+      return false;
     } finally {
       setProgressText('');
     }
@@ -1966,8 +2008,23 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {OFFLINE && (
+            <button
+              type="button"
+              onClick={() => {
+                closeCoachOffer();
+                setCoachOpen(true);
+              }}
+              disabled={items.length === 0}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-500 disabled:opacity-50 text-slate-900 text-xs font-extrabold shadow-xs"
+            >
+              <Wand2 className="w-4 h-4" />
+              도우미와 함께 만들기
+            </button>
+          )}
           <button
             type="button"
+            data-coach="generate-all"
             onClick={() => handleSynthesizeAll(false)}
             disabled={batchRunning || synthesizingId !== null || items.length === 0}
             className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#357DC7] hover:bg-[#2868AC] disabled:opacity-50 text-white text-xs font-extrabold shadow-sm transition"
@@ -1982,6 +2039,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
 
           <button
             type="button"
+            data-coach="save-mp3"
             onClick={handleBuildAndDownloadCombined}
             disabled={buildingCombined || readyTimelineCount === 0}
             className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 text-white text-xs font-extrabold shadow-sm transition"
@@ -2187,6 +2245,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              data-coach="intro-btn"
               onClick={() => openBroadcastModal('intro')}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/30 text-indigo-200 font-bold transition"
               title="기본 시작 안내 멘트를 수정하거나 새로 생성합니다"
@@ -2196,6 +2255,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
             </button>
             <button
               type="button"
+              data-coach="outro-btn"
               onClick={() => openBroadcastModal('outro')}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/30 text-indigo-200 font-bold transition"
               title="기본 종료 안내 멘트를 수정하거나 새로 생성합니다"
@@ -2427,6 +2487,8 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                           setDraggedClipId(null);
                           setDragOverClipId(null);
                         }}
+                        data-coach-clip={node.id}
+                        data-coach-kind={node.kind}
                         style={{ width: `${node.clipWidthPx}px` }}
                         title="클릭: 정밀 편집 · 드래그: 순서 이동 · 마우스 우클릭: 차임벨 앞/뒤 삽입, 복사/붙여넣기 등 메뉴 열기"
                         className={`shrink-0 rounded-xl border p-2 flex flex-col justify-between transition-all cursor-pointer ${
@@ -2487,7 +2549,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                           {node.peaks.map((pk, pIdx) => (
                             <div
                               key={pIdx}
-                              className={`flex-1 rounded-full transition-all ${
+                              className={`flex-1 min-w-[2px] rounded-full transition-all ${
                                 isChimePart
                                   ? 'bg-amber-400/85'
                                   : isPauseClip
@@ -2577,6 +2639,7 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
                       {/* 문항 간 풀이 대기 간격 블록 */}
                       {idx < timelineLayout.nodes.length - 1 && (
                         <div
+                          data-coach-gap={node.id}
                           style={{ width: `${node.gapWidthPx}px` }}
                           className="shrink-0 flex flex-col items-center justify-center px-1 transition-[width] duration-150"
                         >
@@ -3768,9 +3831,10 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
         const isAnnounce = broadcastModalState.kind === 'announce';
         const isEditing = Boolean(broadcastModalState.editingClipId);
         const defaultScript = getDefaultBroadcastScript(broadcastModalState.kind);
-        const titleText = params.assessmentTitle || '영어듣기 평가';
+        const titleText = spokenTitle;
         const presets = isIntro
           ? [
+              `지금부터 ${titleText}를 시작합니다.`,
               `지금부터 ${titleText}를 시작합니다. 안내 방송이 끝난 후 1번 문항이 시작됩니다.`,
               `지금부터 ${titleText}를 시작하겠습니다. 모든 문제는 한 번씩만 들려드리니 잘 듣고 답하시기 바랍니다.`,
               `지금부터 ${titleText}를 시작합니다. 각 문항은 두 번씩 들려드립니다. 방송이 끝난 후 1번 문항이 시작됩니다.`,
@@ -4303,6 +4367,95 @@ export const Step5AudioStudio: React.FC<Step5AudioStudioProps> = ({
           </div>
         );
       })()}
+
+      {/* 도우미 권유 (프로그램을 켠 뒤 처음 스튜디오에 들어왔을 때 한 번) */}
+      {coachOffer && !coachOpen && items.length > 0 && (
+        <div
+          role="dialog"
+          aria-label="도우미 안내"
+          className="fixed z-[60] right-5 bottom-5 w-[min(380px,calc(100vw-32px))] bg-white rounded-2xl shadow-2xl border-2 border-amber-400 p-5"
+        >
+          <div className="text-base font-extrabold text-[#09396A]">도우미와 함께 만들어 볼까요?</div>
+          <p className="mt-1.5 text-sm text-slate-700 leading-relaxed">
+            시작 안내, 지문마다 들려줄 횟수와 문제 풀 시간, 종료 안내까지 하나씩 물어보며 함께 정합니다.
+          </p>
+          <div className="flex gap-2 mt-4">
+            <button
+              type="button"
+              onClick={() => {
+                closeCoachOffer();
+                setCoachOpen(true);
+              }}
+              className="flex-1 px-4 py-2.5 rounded-xl text-sm font-extrabold text-white bg-[#09396A] hover:bg-[#0b4a8a]"
+            >
+              도우미 시작
+            </button>
+            <button
+              type="button"
+              onClick={closeCoachOffer}
+              className="px-4 py-2.5 rounded-xl text-sm font-bold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50"
+            >
+              혼자 할게요
+            </button>
+          </div>
+        </div>
+      )}
+
+      {coachOpen && (
+        <StudioCoach
+          items={items.map((it) => ({
+            id: it.id,
+            itemNo: it.itemNo,
+            hasAudio: Boolean(it.audioMainBlob ?? it.audioBlob),
+            hasPrompt: Boolean(it.audioIntroBlob) && !hiddenPartIds.has(`${it.id}::intro`),
+            prompt: it.questionPrompt || '',
+            repeatCount: getEditState(it.id).repeatCount,
+            gapAfterSec: getGapAfter(it.id),
+          }))}
+          busy={batchRunning || synthesizingId !== null || buildingCombined}
+          progressText={progressText}
+          hasIntro={customClips.some((c) => c.kind === 'intro')}
+          hasOutro={customClips.some((c) => c.kind === 'outro')}
+          defaultIntro={customClips.find((c) => c.kind === 'intro')?.scriptText || getDefaultBroadcastScript('intro')}
+          defaultOutro={customClips.find((c) => c.kind === 'outro')?.scriptText || getDefaultBroadcastScript('outro')}
+          onGenerateAll={() => void handleSynthesizeAll(false)}
+          onAddIntro={(script, includeChime) =>
+            handleGenerateBroadcastFromModal(false, {
+              kind: 'intro',
+              editingClipId: customClips.find((c) => c.kind === 'intro')?.id,
+              anchorNodeId: null,
+              insertPosition: 'after',
+              draftScript: script,
+              includeChime,
+              busy: false,
+            })
+          }
+          onAddOutro={(script) =>
+            handleGenerateBroadcastFromModal(false, {
+              kind: 'outro',
+              editingClipId: customClips.find((c) => c.kind === 'outro')?.id,
+              anchorNodeId: null,
+              insertPosition: 'after',
+              draftScript: script,
+              includeChime: false,
+              busy: false,
+            })
+          }
+          onAddPrompt={(itemId, prompt) => {
+            const target = itemMap.get(itemId);
+            return target ? handleInsertIntroForItem(target, prompt) : Promise.resolve(false);
+          }}
+          onSetRepeat={(itemId, count) => updateEditState(itemId, { repeatCount: count }, '들려줄 횟수 변경')}
+          onSetPause={(itemId, sec) => {
+            pushUndoSnapshot('문제 풀 시간 변경');
+            setGapByClipId((prev) => ({ ...prev, [itemId]: sec }));
+            onSetCombinedAudio(null);
+          }}
+          onPreview={handleToggleTimelinePlayback}
+          onSave={() => void handleBuildAndDownloadCombined()}
+          onClose={() => setCoachOpen(false)}
+        />
+      )}
     </div>
   );
 };
