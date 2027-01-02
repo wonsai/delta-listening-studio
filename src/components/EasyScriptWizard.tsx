@@ -45,6 +45,17 @@ const LENGTHS = [
   { words: 150, label: '길게', hint: '약 1분' },
 ];
 
+/** AI에게 맡길 대본 하나의 주문서 */
+interface ScriptPlan {
+  textType: string;
+  topic: string;
+  words: number;
+  /** 이 대본의 질문 화면을 한 번이라도 열었는지 */
+  seen?: boolean;
+}
+const EMPTY_PLAN: ScriptPlan = { textType: '대화문', topic: '', words: 110 };
+const MAX_COUNT = 20;
+
 const hasText = (it: ListeningItem) => /[A-Za-z]/.test(it.transcript);
 const renumber = (list: ListeningItem[]) => list.map((it, idx) => ({ ...it, itemNo: idx + 1 }));
 
@@ -68,12 +79,46 @@ export const EasyScriptWizard: React.FC<Props> = ({ entry, items, onChangeItems,
   const [text, setText] = useState('');
 
   // AI 생성
+  // 순서: ① 학년(수준) → ② 대본 개수 → ③ 대본마다 형식·내용·길이 → ④ 확인 후 만들기
+  // aiStep 1 = 학년, 2 = 개수, 3..(2+count) = 대본별 질문, 3+count = 확인
   const [aiStep, setAiStep] = useState(1);
-  const [textType, setTextType] = useState<string>('대화문');
   const [level, setLevel] = useState<VocabLevelId>('high1_common');
-  const [topic, setTopic] = useState('');
   const [count, setCount] = useState(1);
-  const [words, setWords] = useState(110);
+  const [plans, setPlans] = useState<ScriptPlan[]>([{ ...EMPTY_PLAN }]);
+  const lastStep = 3 + count;
+  const planIndex = aiStep - 3;
+  const plan = planIndex >= 0 && planIndex < count ? plans[planIndex] : null;
+  const setPlan = (patch: Partial<ScriptPlan>) =>
+    setPlans((prev) => prev.map((one, idx) => (idx === planIndex ? { ...one, ...patch } : one)));
+  // 다음 대본으로 처음 넘어갈 때, 방금 고른 형식과 길이를 이어받게 합니다.
+  const nextAiStep = () => {
+    if (plan) {
+      const current = plan;
+      setPlans((prev) =>
+        prev.map((one, idx) =>
+          idx === planIndex
+            ? { ...one, seen: true }
+            : idx === planIndex + 1 && !one.seen
+            ? { ...one, textType: current.textType, words: current.words }
+            : one
+        )
+      );
+    }
+    setAiStep(aiStep + 1);
+  };
+  // 개수를 바꾸면 이미 적은 내용은 남기고, 새 칸은 앞 대본의 형식·길이를 이어받습니다.
+  const changeCount = (n: number) => {
+    const next = Math.max(1, Math.min(MAX_COUNT, Math.round(n) || 1));
+    setCount(next);
+    setPlans((prev) => {
+      const list = prev.slice(0, next);
+      while (list.length < next) {
+        const before = list[list.length - 1] ?? EMPTY_PLAN;
+        list.push({ textType: before.textType, words: before.words, topic: '' });
+      }
+      return list;
+    });
+  };
   const [aiReady, setAiReady] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [status, setStatus] = useState('');
@@ -132,26 +177,39 @@ export const EasyScriptWizard: React.FC<Props> = ({ entry, items, onChangeItems,
     setGenerating(true);
     setError(null);
     setStatus('내장 AI를 준비하고 있습니다...');
+    const created: ListeningItem[] = [];
     try {
-      const created = await generateAudioScriptsOnly(
-        '',
-        {
-          count,
-          vocabLevelId: level,
-          textType,
-          targetWordCount: words,
-          topicPrompt: topic.trim() ? `구체적 상황/주제: ${topic.trim()}` : '',
-        },
-        setStatus,
-        ctrl.signal
-      );
-      onChangeItems(renumber([...scripts, ...created]));
+      for (let i = 0; i < count; i++) {
+        const one = plans[i];
+        const made = await generateAudioScriptsOnly(
+          '',
+          {
+            count: 1,
+            vocabLevelId: level,
+            textType: one.textType,
+            targetWordCount: one.words,
+            topicPrompt: one.topic.trim() ? `구체적 상황/주제: ${one.topic.trim()}` : '',
+          },
+          (msg) => setStatus(count > 1 ? `대본 ${i + 1} / ${count} · ${msg}` : msg),
+          ctrl.signal
+        );
+        created.push(...made);
+        // 하나가 끝날 때마다 바로 목록에 넣어, 도중에 멈춰도 만든 대본은 남습니다.
+        onChangeItems(renumber([...scripts, ...created]));
+      }
       onNotify('success', `영어 대본 ${created.length}개를 만들었습니다. 내용을 확인해 주세요.`);
       setAiStep(1);
+      setPlans((prev) => prev.map((one) => ({ ...one, topic: '' })));
       setScreen('review');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'AI 대본 생성 중 오류가 발생했습니다.';
-      if (!ctrl.signal.aborted) setError(msg);
+      if (!ctrl.signal.aborted) setError(created.length > 0 ? `${created.length}개까지 만들고 멈췄습니다. ${msg}` : msg);
+      // 일부라도 만들었으면 확인 화면에서 볼 수 있게 합니다.
+      if (created.length > 0) {
+        setAiStep(1);
+        setScreen('review');
+        onNotify('info', `대본 ${created.length}개는 만들어졌습니다. 나머지는 [AI로 대본 추가]로 다시 만들 수 있습니다.`);
+      }
     } finally {
       if (abortRef.current === ctrl) abortRef.current = null;
       setGenerating(false);
@@ -252,76 +310,111 @@ export const EasyScriptWizard: React.FC<Props> = ({ entry, items, onChangeItems,
             </div>
           ) : (
             <>
-              <div className="flex items-center gap-2 mb-5" aria-label={`3단계 중 ${aiStep}단계`}>
-                {[1, 2, 3].map((n) => (
+              <div className="flex items-center gap-1.5 mb-5" aria-label={`${lastStep}단계 중 ${aiStep}단계`}>
+                {Array.from({ length: lastStep }, (_, k) => k + 1).map((n) => (
                   <div key={n} className={`h-1.5 flex-1 rounded-full ${n <= aiStep ? 'bg-[#09396A]' : 'bg-slate-200'}`} />
                 ))}
               </div>
 
               {aiStep === 1 && (
                 <>
-                  {header('AI 대본 · 질문 1 / 3', '어떤 형식의 대본인가요?')}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {TEXT_TYPES.map((t) => (
-                      <button key={t.id} type="button" onClick={() => setTextType(t.id)} className={`${chip(textType === t.id)} text-left`}>
-                        {t.label}
+                  {header('AI 대본 · 먼저', '몇 학년 수준으로 만들까요?', '고른 수준에 맞는 낱말과 문장으로 씁니다. 모든 대본에 똑같이 적용됩니다.')}
+                  <div className="grid grid-cols-1 gap-2.5" role="radiogroup" aria-label="학생 수준">
+                    {VOCAB_LEVELS.map((v) => (
+                      <button
+                        key={v.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={level === v.id}
+                        onClick={() => setLevel(v.id)}
+                        className={`${chip(level === v.id)} text-left`}
+                      >
+                        {v.shortLabel}
                       </button>
                     ))}
                   </div>
-                  <label className="block mt-6 text-sm font-bold text-slate-700">
-                    학생 수준
-                    <select
-                      value={level}
-                      onChange={(e) => setLevel(e.target.value as VocabLevelId)}
-                      className="mt-1.5 w-full px-4 py-2.5 rounded-xl border border-slate-300 text-base font-normal bg-white outline-none focus:border-[#357DC7]"
-                    >
-                      {VOCAB_LEVELS.map((v) => (
-                        <option key={v.id} value={v.id}>
-                          {v.shortLabel}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
                 </>
               )}
 
               {aiStep === 2 && (
                 <>
-                  {header('AI 대본 · 질문 2 / 3', '무엇에 대한 내용인가요?', '비워 두면 AI가 학교생활 주제 중에서 고릅니다.')}
+                  {header('AI 대본 · 개수', '대본을 몇 개 만들까요?', '다음 화면부터 대본마다 형식과 내용, 길이를 하나씩 정합니다.')}
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <button key={n} type="button" onClick={() => changeCount(n)} className={`${chip(count === n)} w-14`}>
+                        {n}
+                      </button>
+                    ))}
+                    <label className="inline-flex items-center gap-2 text-sm font-bold text-slate-700 ml-2">
+                      직접 입력
+                      <input
+                        type="number"
+                        min={1}
+                        max={MAX_COUNT}
+                        aria-label="대본 개수"
+                        value={count}
+                        onChange={(e) => changeCount(Number(e.target.value))}
+                        className="w-20 px-3 py-2.5 rounded-xl border-2 border-slate-200 text-base text-center font-normal outline-none focus:border-[#357DC7]"
+                      />
+                      개
+                    </label>
+                  </div>
+                  <p className="text-sm text-slate-500 mt-4">
+                    대본 1개에 1~3분쯤 걸립니다. {count}개면 약 {count}~{count * 3}분입니다. (최대 {MAX_COUNT}개)
+                  </p>
+                </>
+              )}
+
+              {plan && (
+                <>
+                  {header(
+                    `AI 대본 · ${planIndex + 1}번째 대본 (전체 ${count}개)`,
+                    `${planIndex + 1}번 대본은 어떻게 만들까요?`,
+                    planIndex > 0 ? '형식과 길이는 앞 대본과 같게 채워 두었습니다. 바꿀 것만 바꾸세요.' : undefined
+                  )}
+                  <div className="text-sm font-bold text-slate-700 mb-2">형식</div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5" role="radiogroup" aria-label="대본 형식">
+                    {TEXT_TYPES.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={plan.textType === t.id}
+                        onClick={() => setPlan({ textType: t.id })}
+                        className={`${chip(plan.textType === t.id)} text-left`}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="text-sm font-bold text-slate-700 mt-6 mb-2">내용 (주제나 상황)</div>
                   <textarea
                     aria-label="주제 또는 상황"
-                    rows={3}
-                    autoFocus
-                    value={topic}
-                    onChange={(e) => setTopic(e.target.value)}
+                    rows={2}
+                    value={plan.topic}
+                    onChange={(e) => setPlan({ topic: e.target.value })}
                     placeholder="예: 학교 축제에서 떡볶이 부스를 준비하는 두 학생"
                     className="w-full p-4 rounded-xl border border-slate-300 text-base outline-none focus:border-[#357DC7] focus:ring-2 focus:ring-[#357DC7]/20"
                   />
-                  <div className="flex flex-wrap gap-2 mt-3">
+                  <div className="flex flex-wrap gap-2 mt-2">
                     {TOPIC_EXAMPLES.map((t) => (
-                      <button key={t} type="button" onClick={() => setTopic(t)} className="px-3 py-1.5 rounded-full text-sm border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100">
+                      <button key={t} type="button" onClick={() => setPlan({ topic: t })} className="px-3 py-1.5 rounded-full text-sm border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100">
                         {t}
                       </button>
                     ))}
                   </div>
-                </>
-              )}
-
-              {aiStep === 3 && (
-                <>
-                  {header('AI 대본 · 질문 3 / 3', '몇 개를, 얼마나 길게 만들까요?')}
-                  <div className="text-sm font-bold text-slate-700 mb-2">대본 개수</div>
-                  <div className="flex gap-2.5">
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <button key={n} type="button" onClick={() => setCount(n)} className={`${chip(count === n)} w-14`}>
-                        {n}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="text-sm font-bold text-slate-700 mt-6 mb-2">대본 길이</div>
-                  <div className="grid grid-cols-3 gap-2.5">
+                  <p className="text-xs text-slate-500 mt-2">비워 두면 AI가 학교생활 주제 중에서 고릅니다.</p>
+                  <div className="text-sm font-bold text-slate-700 mt-6 mb-2">길이</div>
+                  <div className="grid grid-cols-3 gap-2.5" role="radiogroup" aria-label="대본 길이">
                     {LENGTHS.map((l) => (
-                      <button key={l.words} type="button" onClick={() => setWords(l.words)} className={chip(words === l.words)}>
+                      <button
+                        key={l.words}
+                        type="button"
+                        role="radio"
+                        aria-checked={plan.words === l.words}
+                        onClick={() => setPlan({ words: l.words })}
+                        className={chip(plan.words === l.words)}
+                      >
                         {l.label}
                         <span className="block text-xs font-normal text-slate-500 mt-0.5">
                           {l.words}단어 · {l.hint}
@@ -329,8 +422,35 @@ export const EasyScriptWizard: React.FC<Props> = ({ entry, items, onChangeItems,
                       </button>
                     ))}
                   </div>
+                </>
+              )}
+
+              {aiStep === lastStep && (
+                <>
+                  {header('AI 대본 · 확인', `이대로 대본 ${count}개를 만들까요?`, '고칠 대본이 있으면 [고치기]를 눌러 주세요.')}
+                  <div className="text-sm text-slate-700 mb-3">
+                    수준: <b>{VOCAB_LEVELS.find((v) => v.id === level)?.shortLabel}</b>
+                  </div>
+                  <ol className="space-y-2" aria-label="만들 대본 목록">
+                    {plans.slice(0, count).map((one, idx) => (
+                      <li key={idx} className="flex items-start gap-3 p-3.5 rounded-xl border border-slate-200 bg-slate-50/60">
+                        <span className="flex-none w-7 h-7 rounded-full bg-[#09396A] text-white text-sm font-extrabold flex items-center justify-center">
+                          {idx + 1}
+                        </span>
+                        <div className="min-w-0 flex-1 text-sm">
+                          <div className="font-extrabold text-slate-900">
+                            {TEXT_TYPES.find((t) => t.id === one.textType)?.label} · {LENGTHS.find((l) => l.words === one.words)?.label}({one.words}단어)
+                          </div>
+                          <div className="text-slate-600 mt-0.5 break-words">{one.topic.trim() || 'AI가 주제를 고릅니다'}</div>
+                        </div>
+                        <button type="button" onClick={() => setAiStep(3 + idx)} className="flex-none text-sm font-bold text-[#09396A] underline">
+                          고치기
+                        </button>
+                      </li>
+                    ))}
+                  </ol>
                   <p className="text-sm text-slate-500 mt-4">예상 시간: 약 {count}~{count * 3}분 (PC 성능에 따라 다릅니다)</p>
-                  <div className="mt-5">
+                  <div className="mt-4">
                     <LocalAiPanel onReadyChange={setAiReady} onNotify={onNotify} />
                   </div>
                 </>
@@ -347,15 +467,15 @@ export const EasyScriptWizard: React.FC<Props> = ({ entry, items, onChangeItems,
                   <ArrowLeft className="w-4 h-4" />
                   이전
                 </button>
-                {aiStep < 3 ? (
-                  <button type="button" onClick={() => setAiStep(aiStep + 1)} className={primaryBtn}>
+                {aiStep < lastStep ? (
+                  <button type="button" onClick={nextAiStep} className={primaryBtn}>
                     다음
                     <ArrowRight className="w-5 h-5" />
                   </button>
                 ) : (
                   <button type="button" onClick={() => void generate()} disabled={!aiReady} className={primaryBtn}>
                     <Sparkles className="w-5 h-5" />
-                    대본 만들기
+                    대본 {count}개 만들기
                   </button>
                 )}
               </div>

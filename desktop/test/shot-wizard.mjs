@@ -38,14 +38,9 @@ try {
     assert.equal(await page.evaluate(() => 'llmChooseModel' in window.deltaDesktop), false);
     await page.getByRole('button', { name: '나중에' }).click();
   } else {
+    // 질문 순서는 e2e-ai-wizard.mjs에서 자세히 확인합니다.
+    await page.getByRole('heading', { name: '몇 학년 수준으로 만들까요?' }).waitFor();
     await shot('w2-ai1');
-    await page.getByRole('button', { name: '다음' }).click();
-    await page.getByRole('button', { name: '학교 축제 부스 준비' }).click();
-    await shot('w3-ai2');
-    await page.getByRole('button', { name: '다음' }).click();
-    await page.waitForTimeout(600);
-    await shot('w4-ai3');
-    assert.equal(await page.getByRole('button', { name: '대본 만들기' }).isEnabled(), true);
     await page.getByRole('button', { name: '첫 화면', exact: false }).first().click().catch(() => {});
   }
   // 고급 화면으로 갔다가 돌아올 수 있어야 합니다.

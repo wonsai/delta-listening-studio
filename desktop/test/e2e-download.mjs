@@ -27,7 +27,7 @@ try {
   const t0 = Date.now();
   await page.getByRole('button', { name: 'AI 엔진 내려받기', exact: true }).click();
   await page.getByText(/AI 엔진 받는 중/).waitFor();
-  await page.getByText('AI 대본 · 질문 1 / 3').waitFor({ timeout: Number(process.env.DL_TIMEOUT || 540000) });
+  await page.getByText('몇 학년 수준으로 만들까요?').waitFor({ timeout: Number(process.env.DL_TIMEOUT || 540000) });
   const file = path.join(profile, 'llm', lock.file);
   assert.equal(fs.statSync(file).size, lock.bytes, '받은 파일 크기');
   assert.equal(fs.existsSync(`${file}.part`), false, '임시 파일이 남지 않음');
