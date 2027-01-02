@@ -45,15 +45,15 @@ h1{font-size:clamp(44px,8.8vw,104px);line-height:1.04;font-weight:800;letter-spa
 </style>
 <nav class="bar"><div class="in">
   <b><svg width="28" height="28" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="116" fill="#09396a"/><path d="M256 118 396 366H116Z" fill="none" stroke="#fff" stroke-width="46" stroke-linejoin="round"/><path d="M208 312v24M240 268v68M272 246v90M304 296v40" stroke="#74b3f3" stroke-width="22" stroke-linecap="round"/></svg>DELTA 출제스튜디오</b>
-  <a class="get" data-get href="https://github.com/wonsai/delta-listening-studio/releases/download/offline-v1.2.5/DELTA-Studio-Offline-Setup-1.2.5.exe">받기</a>
+  <a class="get" data-get href="https://github.com/wonsai/delta-listening-studio/releases/download/offline-v1.3.0/DELTA-Studio-Offline-Setup-1.3.0.exe">받기</a>
 </div></nav>
 
 <header class="hero">
   <div class="in">
     <h1>영어 듣기 평가<br>지원 플랫폼</h1>
     <p class="lead">대본만 넣으세요. 시험에 쓸 음원이 내 PC에서 완성됩니다.</p>
-    <a class="get" data-get href="https://github.com/wonsai/delta-listening-studio/releases/download/offline-v1.2.5/DELTA-Studio-Offline-Setup-1.2.5.exe">Windows용 받기</a>
-    <p class="meta"><span id="ver">버전 1.2.5 · 871MB · 2026년 12월 31일</span><br>Windows 10·11 (64비트) · 무료</p>
+    <a class="get" data-get href="https://github.com/wonsai/delta-listening-studio/releases/download/offline-v1.3.0/DELTA-Studio-Offline-Setup-1.3.0.exe">Windows용 받기</a>
+    <p class="meta"><span id="ver">버전 1.3.0 · 1.28GB · 2027년 1월 2일</span><br>Windows 10·11 (64비트) · 무료</p>
     <p class="pc">Windows PC에서 설치할 수 있습니다.<br><button type="button" id="copy">받기 주소 복사</button></p>
   </div>
   <div class="win"><div>
@@ -89,21 +89,27 @@ h1{font-size:clamp(44px,8.8vw,104px);line-height:1.04;font-weight:800;letter-spa
 .talk li:nth-child(2n){justify-self:end;background:var(--blue);color:#fff}
 .voice{display:grid;gap:10px}
 .voice li{display:flex;align-items:center;gap:16px;padding:13px 18px;border-radius:18px;background:#fff}
-.voice b{flex:0 0 5.6em;font-weight:600}.voice b small{display:block;font-size:13px;font-weight:400;color:var(--sub)}
+.voice b{flex:0 0 7.6em;font-weight:600}.voice b small{display:block;font-size:13px;font-weight:400;color:var(--sub)}
 .voice svg{flex:1;height:34px}
 .grid .blue{background:#09396a;color:#fff}.grid .blue h3+p{color:#b5d2ef}
+.grid .wide{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px clamp(28px,5vw,72px);align-items:center;min-height:0}
+.ask{justify-self:end;width:fit-content;margin:0 0 14px auto;padding:11px 18px;border-radius:21px;background:var(--blue);color:#fff;font-weight:600}
+.made{padding:22px 24px;border-radius:22px;background:#fff;font-size:16px}
+.made p+p{margin-top:8px}.made b{color:var(--blue);margin-right:8px}
 .lock{display:block;width:min(170px,52%);margin:auto}
 .big{font-size:clamp(58px,8.4vw,104px);font-weight:800;line-height:1;letter-spacing:-.06em;color:var(--blue)}
-@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}.grid>div{min-height:380px}}
+@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}.grid>div{min-height:380px}.grid .wide{grid-template-columns:minmax(0,1fr)}}
 </style>
 <section class="more"><div class="in">
   <h2>어려운 일은<br>프로그램이 합니다.</h2>
   <div class="grid">
+    <div class="wide"><div><h3>대본이 없으면 AI 모드</h3><p>주제만 알려 주면 AI가 영어 대본을 쓰고, 이어서 음원까지 만듭니다. 처음 한 번 AI 엔진을 받으면 그 뒤로는 인터넷 없이 씁니다.</p></div>
+      <div><p class="ask">학교 축제 부스 준비</p><div class="made" lang="en"><p><b>W</b>Did you finish the poster for our booth?</p><p><b>M</b>Almost. I just need to add the opening time.</p></div></div></div>
     <div><h3>대본은 붙여넣기로 끝</h3><p>W:, M:, N:만 붙이면 여자, 남자, 안내 음성으로 나눠 읽습니다.</p>
       <ul class="art talk" lang="en"><li>Are you going to the art exhibition?</li><li>Yes, it starts at ten thirty.</li><li>Shall we meet at ten?</li></ul></div>
-    <div><h3>목소리를 고르세요</h3><p>내장된 AI 음성이 화자마다 다른 목소리로 읽습니다. 말하는 속도도 바꿀 수 있습니다.</p>
-      <ul class="art voice" id="voice"><li><b>Heart<small>미국 여성</small></b></li><li><b>Michael<small>미국 남성</small></b></li><li><b>Sarah<small>안내·담화</small></b></li></ul></div>
-    <div class="blue"><h3>시험 대본은 밖으로 나가지 않습니다</h3><p>음성은 인터넷 없이 PC 안에서만 만듭니다. 로그인도 없습니다.</p>
+    <div><h3>목소리를 고르세요</h3><p>고품질 음성까지 설치 파일에 모두 들어 있습니다. 미국식과 영국식 중에서 고르고 속도도 바꿀 수 있습니다.</p>
+      <ul class="art voice" id="voice"><li><b>Heart<small>미국 여성</small></b></li><li><b>Fenrir<small>미국 남성, 깊은 톤</small></b></li><li><b>Puck<small>미국 남성, 밝은 톤</small></b></li></ul></div>
+    <div class="blue"><h3>시험 대본은 밖으로 나가지 않습니다</h3><p>대본 작성도 음성 합성도 PC 안에서만 합니다. 인터넷은 업데이트와 AI 엔진을 받을 때만 씁니다.</p>
       <div class="art"><svg class="lock" viewBox="0 0 170 190" aria-hidden="true"><path d="M45 88V58a40 40 0 0 1 80 0v30" fill="none" stroke="#74b3f3" stroke-width="17"/><rect x="12" y="82" width="146" height="106" rx="26" fill="#fff"/><path d="M59 128v14M76 116v38M94 108v54M111 122v26" stroke="#09396a" stroke-width="9" stroke-linecap="round"/></svg></div></div>
     <div><h3>작업 파일은 암호화해 저장</h3><p>내 Windows 계정이나 비밀번호로 잠급니다. 비밀번호를 잊으면 복구할 수 없습니다.</p>
       <p class="art big">AES-256</p></div>
@@ -127,9 +133,9 @@ h1{font-size:clamp(44px,8.8vw,104px);line-height:1.04;font-weight:800;letter-spa
 <section class="how"><div class="in">
   <h2>설치도 간단합니다.</h2>
   <ol>
-    <li><h3>받은 파일 실행</h3><p><strong id="file" style="overflow-wrap:anywhere">DELTA-Studio-Offline-Setup-1.2.5.exe</strong> 파일을 두 번 누르세요. 이전 버전 위에 덮어 설치됩니다.</p></li>
+    <li><h3>받은 파일 실행</h3><p><strong id="file" style="overflow-wrap:anywhere">DELTA-Studio-Offline-Setup-1.3.0.exe</strong> 파일을 두 번 누르세요. 이전 버전 위에 덮어 설치됩니다.</p></li>
     <li><h3>보호 창이 뜨면</h3><p>‘Windows의 PC 보호’ 창에서 <strong>추가 정보</strong>, <strong>실행</strong>을 차례로 누르세요. 코드 서명이 확인되지 않은 프로그램에 나오는 안내입니다.</p></li>
-    <li><h3>바탕 화면에서 시작</h3><p>다음 새 버전부터는 프로그램의 <strong>도움말 › 업데이트 확인</strong>에서 받을 수 있습니다.</p></li>
+    <li><h3>바탕 화면에서 시작</h3><p>사용법은 <strong>F1</strong> 키로 여는 설명서에 있습니다. 이미 설치한 PC는 <strong>도움말 › 업데이트 확인</strong>으로 업데이트하세요.</p></li>
   </ol>
 </div></section>
 
@@ -137,7 +143,7 @@ h1{font-size:clamp(44px,8.8vw,104px);line-height:1.04;font-weight:800;letter-spa
   <h2>쓰기 전에 알아두세요</h2>
   <ul>
     <li><b>자동 저장 없음</b><p>닫기 전에 암호화 저장과 MP3 저장을 꼭 하세요. 내보낸 MP3는 암호화되지 않습니다.</p></li>
-    <li><b>AI 대본 생성은 선택</b><p>쓰려면 프로그램에서 약 2.5GB 모델을 한 번 받아야 합니다. 메모리 8GB 이상을 권장하며, AI가 쓴 대본은 꼭 읽고 고쳐 쓰세요.</p></li>
+    <li><b>AI 모드 준비물</b><p>처음 한 번 AI 엔진 약 2.5GB를 받아야 하고, 메모리 8GB 이상을 권장합니다. AI가 쓴 대본은 틀릴 수 있으니 꼭 읽고 고쳐 쓰세요. 음원 생성 모드는 설치만 하면 바로 씁니다.</p></li>
     <li><b>AI 음성 표시</b><p>만든 음원을 배포할 때는 AI로 합성한 음성이라고 밝혀야 합니다.</p></li>
   </ul>
 </div></section>
@@ -149,21 +155,21 @@ h1{font-size:clamp(44px,8.8vw,104px);line-height:1.04;font-weight:800;letter-spa
 footer{border-top:1px solid #dcdee3;font-size:14px;color:var(--sub)}
 footer .in{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0 24px;padding-block:12px}
 </style>
-<section class="end"><div class="in"><h2>이제 만들어 보세요.</h2><a class="get" data-get href="https://github.com/wonsai/delta-listening-studio/releases/download/offline-v1.2.5/DELTA-Studio-Offline-Setup-1.2.5.exe">Windows용 받기</a></div></section>
+<section class="end"><div class="in"><h2>이제 만들어 보세요.</h2><a class="get" data-get href="https://github.com/wonsai/delta-listening-studio/releases/download/offline-v1.3.0/DELTA-Studio-Offline-Setup-1.3.0.exe">Windows용 받기</a></div></section>
 <footer><div class="in"><span>DELTA 출제스튜디오 오프라인 · MIT 라이선스</span></div></footer>
 
 <script>
 {
 const REPO='wonsai/delta-listening-studio', KEY='delta-latest-exe', $=i=>document.getElementById(i);
 // 접속이 안 될 때 쓰는 기본값. 평소에는 아래에서 최신 릴리스로 바뀝니다.
-let cur={tag:'offline-v1.2.5',name:'DELTA-Studio-Offline-Setup-1.2.5.exe',size:913462667,date:'2026-12-31T00:35:33Z',url:document.querySelector('[data-get]').href};
+let cur={tag:'offline-v1.3.0',name:'DELTA-Studio-Offline-Setup-1.3.0.exe',size:1373765863,date:'2027-01-02T13:51:09Z',url:document.querySelector('[data-get]').href};
 
 const show=r=>{
   cur=r;
   document.querySelectorAll('[data-get]').forEach(a=>a.href=r.url);
   const v=(r.tag.match(/\d+(\.\d+)+/)||[r.tag])[0];
   const d=new Date(r.date).toLocaleDateString('ko-KR',{year:'numeric',month:'long',day:'numeric',timeZone:'Asia/Seoul'});
-  $('ver').textContent=`버전 ${v} · ${Math.round(r.size/1048576)}MB · ${d}`;
+  $('ver').textContent=`버전 ${v} · ${r.size<2**30?Math.round(r.size/2**20)+"MB":(r.size/2**30).toFixed(2)+"GB"} · ${d}`;
   $('file').textContent=r.name;
 };
 const valid=r=>r&&typeof r.url==='string'&&r.url.startsWith(`https://github.com/${REPO}/releases/download/`)&&/\.exe$/i.test(r.url);
