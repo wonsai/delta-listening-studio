@@ -1520,6 +1520,12 @@ export interface AudioOnlyScriptParams {
   textType: string;
   targetWordCount: number;
   topicPrompt: string;
+  /** 오프라인 간편 화면: 문항 유형에 맞는 대본이 되도록 하는 지침과 주고받는 횟수, 겹치지 말아야 할 제목 */
+  questionGuide?: string;
+  turns?: number;
+  avoidTitles?: string[];
+  /** 상황 설명 유형의 두 인물: [할 말이 있는 사람, 듣는 사람] */
+  situation?: [string, string];
 }
 
 /**

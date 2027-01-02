@@ -5,6 +5,7 @@
 import type { AudioOnlyScriptParams } from '../../src/services/geminiService';
 import type { ListeningItem } from '../../src/types/assessment';
 import { VOCAB_LEVELS } from '../../src/data/taxonomy';
+import { SPEECH_FORMS } from '../../src/data/scriptPlans';
 import { DEFAULT_OPERATION_GUIDE } from '../../src/data/sampleItems';
 import { countTranscriptWords } from '../../src/services/wordUtils';
 
@@ -39,7 +40,12 @@ const TYPE_EN: Array<[RegExp, string]> = [
 ];
 
 // 줄바꿈, 마크다운, 지문(괄호) 표기를 막습니다.
-const LINE = '[^\\n*#\\[\\]]+';
+// 문장 단위로 세어 분량을 지키게 합니다. 7:30, 3.50, a.m. 같은 표기는 문장 중간에 올 수 있습니다.
+const SENTENCE = `sent ::= word (" " word){0,24} [.?!]{1,3} ["'\u201D\u2019]?
+word ::= ch+ ("." [a-z0-9] ch*)* | ("Mr." | "Ms." | "Mrs." | "Dr.")
+ch ::= [^ \\t\\r\\n*#\\[\\].?!]`;
+/** 혼자 말하는 대본의 문장 수 (실제로 문장당 14단어쯤 씁니다) */
+const sentenceCount = (words: number) => Math.max(4, Math.round(words / 14));
 
 interface Draft {
   transcript: string;
@@ -52,7 +58,7 @@ function levelGuide(id: string, fallback: string): string {
 }
 
 function englishPrompt(req: AudioOnlyScriptParams, dialogue: boolean, speaker: 'W' | 'M', turns: number, topic: string, avoid: string[]) {
-  const kind = TYPE_EN.find(([re]) => re.test(req.textType))?.[1];
+  const kind = SPEECH_FORMS.find((f) => f.id === req.textType)?.en ?? TYPE_EN.find(([re]) => re.test(req.textType))?.[1];
   const what = dialogue
     ? `${kind || 'a conversation'} between a woman (W) and a man (M)`
     : `${kind || 'a monologue'} spoken by one ${speaker === 'W' ? 'woman (W)' : 'man (M)'}`;
@@ -63,32 +69,54 @@ Topic or situation: ${topic}
 ${avoid.length ? `It must be clearly different from these earlier scripts: ${avoid.join('; ')}\n` : ''}Rules:
 - ${
     dialogue
-      ? `Every line starts with "W: " or "M: " and the speakers take turns. Write about ${turns} lines.`
-      : `Write one single paragraph of ${Math.max(4, Math.round(req.targetWordCount / 15))} sentences that starts with "${speaker}: ".`
+      ? `Every line starts with "W: " or "M: " and the speakers take turns. Write about ${turns} lines. Each line has one or two short sentences.`
+      : `Write one single paragraph of ${sentenceCount(req.targetWordCount)} short sentences that starts with "${speaker}: ". Each sentence has 8 to 13 words.`
   }
 - About ${req.targetWordCount} words in total (between ${Math.round(req.targetWordCount * 0.85)} and ${Math.round(req.targetWordCount * 1.15)}). End with a complete sentence.
-- Natural spoken English with contractions (I'm, don't, it's). No stage directions, no narration, no markdown.
+${req.questionGuide ? `- MOST IMPORTANT, even more than the topic: ${req.questionGuide}\n` : ''}- Natural spoken English with contractions (I'm, don't, it's). No stage directions, no narration, no markdown.
 - The script must make sense on its own when heard once, with concrete details (times, places, reasons).
 - Vocabulary: ${levelGuide(req.vocabLevelId, level?.shortLabel || 'high school level')}`;
 }
 
-function englishGrammar(dialogue: boolean, speaker: 'W' | 'M', turns: number, first: 'W' | 'M'): string {
-  if (!dialogue) return `root ::= "${speaker}: " ${LINE} "\\n"`;
-  const other = first === 'W' ? 'M' : 'W';
+function englishGrammar(req: AudioOnlyScriptParams, dialogue: boolean, speaker: 'W' | 'M', turns: number): string {
+  if (!dialogue) {
+    const n = sentenceCount(req.targetWordCount);
+    // 상황 설명 유형은 마지막 질문이 빠지면 문제를 낼 수 없으므로 문법으로 붙입니다.
+    if (req.situation) {
+      const [a, b] = req.situation;
+      return `root ::= "${speaker}: ${a} " ("and ${b} are " | "is ") sent (" " sent){${Math.max(2, n - 3)},${n - 2}} " In this situation, what would ${a} most likely say to ${b}?\\n"
+${SENTENCE}`;
+    }
+    return `root ::= "${speaker}: " sent (" " sent){${Math.max(2, n - 2)},${n - 1}} "\\n"
+${SENTENCE}`;
+  }
+  const other = speaker === 'W' ? 'M' : 'W';
   const seq = (n: number) => Array.from({ length: n }, (_, i) => (i % 2 === 0 ? 'a' : 'b'));
+  // 응답을 고르는 유형: 마지막 말은 상대가 대답할 수 있는 질문으로 끝나게 합니다.
+  if (req.turns) {
+    const q = req.turns;
+    const open = [q - 1, q, ...(q > 4 ? [q + 1] : [])].map((n) => `${seq(n - 1).join(' ')} q${(n - 1) % 2 === 0 ? 'a' : 'b'}`);
+    return `root ::= ${open.join(' | ')}
+a ::= "${speaker}: " sent (" " sent)? "\\n"
+b ::= "${other}: " sent (" " sent)? "\\n"
+qa ::= "${speaker}: " (sent " ")? ask "\\n"
+qb ::= "${other}: " (sent " ")? ask "\\n"
+ask ::= word (" " word){2,20} "?"
+${SENTENCE}`;
+  }
+  // 최소 min줄, 최대 min+3줄
   const min = Math.max(4, turns - 1);
   const extra = seq(min + 3).slice(min);
-  // 최소 min줄, 최대 min+3줄
   const tail = extra.reduceRight((acc, sym) => `(${sym}${acc ? ` ${acc}` : ''})?`, '');
   return `root ::= ${seq(min).join(' ')} ${tail}
-a ::= "${first}: " ${LINE} "\\n"
-b ::= "${other}: " ${LINE} "\\n"`;
+a ::= "${speaker}: " sent (" " sent)? "\\n"
+b ::= "${other}: " sent (" " sent)? "\\n"
+${SENTENCE}`;
 }
 
 function koreanPrompt(transcript: string) {
   return `다음 영어 듣기 대본을 자연스러운 한국어로 번역하세요.
-- 첫 줄에 "제목: " 뒤에 대본 내용을 요약한 한국어 제목(15자 이내)을 씁니다.
-- 그다음 줄부터 원문과 같은 줄 수로 번역합니다. "W:"는 "여:", "M:"은 "남:"으로 바꿉니다.
+- 원문과 같은 줄 수로 번역합니다. "W:"는 "여:", "M:"은 "남:"으로 바꿉니다.
 - 한국어로만 쓰고, 직역하지 말고 실제 한국 학생·교사가 말하는 것처럼 자연스럽게 옮깁니다.
 
 ${transcript}`;
@@ -96,11 +124,33 @@ ${transcript}`;
 
 function koreanGrammar(lines: string[]): string {
   const body = lines.map((l) => `"${l.startsWith('W') ? '여' : '남'}: " t "\\n"`).join(' ');
-  // 제목은 한글·숫자·띄어쓰기만 허용합니다. (작은 모델이 "pláning" 같은 외국어 조각을 붙이는 일이 있습니다)
   // 해석은 한글과 영문 이름·숫자·문장부호만 허용해, 한자·가나·악센트 문자가 섞이지 않게 합니다.
-  return `root ::= "제목: " s "\\n" ${body}
-s ::= [\\uAC00-\\uD7A3] [\\uAC00-\\uD7A30-9 ]{1,19}
+  return `root ::= ${body}
 t ::= [\\uAC00-\\uD7A3a-zA-Z0-9 .,!?'"~%:;()\\u2026\\u2018\\u2019\\u201C\\u201D-]+`;
+}
+
+function titlePrompt(transcript: string) {
+  return `다음 영어 듣기 대본의 제목을 한국어 명사구로 한 줄만 쓰세요. 예: 도서관 이용 안내, 주말 봉사활동 계획
+
+${transcript}
+
+JSON으로만 답하세요: {"title": "제목"}`;
+}
+
+// 제목은 따옴표를 닫아 끝내게 합니다.
+// 한글만 허용하고 줄바꿈으로 끝내게 했더니, 모델이 "!"나 "."로 끝내려다 막혀 "10분컷", "킥오프" 같은 군말을 이어 붙였습니다.
+const TITLE_MAX = 30;
+const TITLE_GRAMMAR = `root ::= "{\\"title\\": \\"" s "\\"}"
+s ::= [\\uAC00-\\uD7A3a-zA-Z0-9] [\\uAC00-\\uD7A3a-zA-Z0-9 .,!?'~&()-]{1,${TITLE_MAX - 1}}`;
+
+/** 모델의 제목 답에서 제목만 꺼냅니다. 못 꺼내면 빈 문자열(호출한 쪽에서 기본 이름을 씁니다). */
+export function parseTitle(raw: string): string {
+  const body = raw.match(/"title":\s*"([^"]*)("?)/);
+  if (!body) return '';
+  let title = body[1].replace(/\s+/g, ' ').trim();
+  // 길이 제한에 걸려 잘린 제목은 마지막 낱말이 온전하지 않으므로 버립니다.
+  if (!body[2] || body[1].length >= TITLE_MAX) title = title.replace(/\s*\S+$/, '');
+  return title.replace(/[\s.,!?~&(-]+$/, '').trim();
 }
 
 const cleanLines = (text: string) =>
@@ -112,6 +162,8 @@ const cleanLines = (text: string) =>
         .trim()
         // 발화 전체를 따옴표로 감싼 경우 따옴표를 벗깁니다.
         .replace(/^([^:]{1,3}: )["“”]+(.*?)["“”]+$/, '$1$2')
+        // 여는 따옴표 없이 끝에만 남은 따옴표를 뗍니다.
+        .replace(/^([^"“]*)["”]$/, '$1')
     )
     .filter(Boolean);
 
@@ -130,7 +182,7 @@ export async function generateAudioScriptsLocally(
   const count = Math.max(1, Math.min(5, Math.round(req.count || 1)));
   const dialogue = /(대화문|인터뷰|토론)/.test(req.textType);
   const vocabMeta = VOCAB_LEVELS.find((v) => v.id === req.vocabLevelId) || VOCAB_LEVELS[1];
-  const turns = Math.max(5, Math.min(14, Math.round(req.targetWordCount / 16)));
+  const turns = req.turns ?? Math.max(5, Math.min(14, Math.round(req.targetWordCount / 16)));
   const pool = [...FALLBACK_TOPICS].sort(() => Math.random() - 0.5);
   const startWithWoman = Math.random() < 0.5;
 
@@ -192,30 +244,30 @@ export async function generateAudioScriptsLocally(
         ? `${req.topicPrompt.trim()}${count > 1 ? ` (script ${i + 1} of ${count}: choose a different concrete situation each time)` : ''}`
         : pool[i % pool.length];
 
-      const english = await complete(
-        `${tag}: 영어 대본 작성 중`,
-        englishPrompt(req, dialogue, speaker, turns, topic, drafts.map((d) => d.title).filter(Boolean)),
-        englishGrammar(dialogue, speaker, turns, speaker),
-        Math.round(req.targetWordCount * 1.9) + 60,
-        0.8
-      );
-      const lines = cleanLines(english)
-        .filter((l) => /^[WM]: \S/.test(l))
-        // 분량 제한으로 문장 중간에서 끊겼다면 마지막 완결 문장까지만 남깁니다.
-        .map((l) => (/[.?!]["'”’)]*$/.test(l) ? l : l.replace(/^(.*[.?!]["'”’)]*)\s+[^.?!]*$/, '$1')));
+      // 대본이 중간에 끊겨 절반 남짓이면 한 번만 다시 쓰고, 둘 중 긴 쪽을 씁니다.
+      let lines: string[] = [];
+      for (let tries = 0; tries < 2 && countTranscriptWords(lines.join('\n')) < req.targetWordCount * 0.6; tries++) {
+        const english = await complete(
+          `${tag}: 영어 대본 작성 중`,
+          englishPrompt(req, dialogue, speaker, turns, topic, [...(req.avoidTitles ?? []), ...drafts.map((d) => d.title)].filter(Boolean)),
+          englishGrammar(req, dialogue, speaker, turns),
+          Math.round(req.targetWordCount * 1.9) + 60,
+          0.8
+        );
+        const attempt = cleanLines(english)
+          .filter((l) => /^[WM]: \S/.test(l))
+          // 분량 제한으로 문장 중간에서 끊겼다면 마지막 완결 문장까지만 남깁니다.
+          .map((l) => (/[.?!]["'”’)]*$/.test(l) ? l : l.replace(/^(.*[.?!]["'”’)]*)\s+[^.?!]*$/, '$1')));
+        if (countTranscriptWords(attempt.join('\n')) > countTranscriptWords(lines.join('\n'))) lines = attempt;
+      }
       if (lines.length === 0) throw new Error('AI가 대본을 작성하지 못했습니다. 다시 시도해 주세요.');
       const transcript = lines.join('\n');
 
       const korean = cleanLines(
         await complete(`${tag}: 우리말 해석 작성 중`, koreanPrompt(transcript), koreanGrammar(lines), Math.round(req.targetWordCount * 4.5) + 150, 0.3)
       );
-      const title = (korean[0] || '')
-        .replace(/^제목:\s*/, '')
-        // 한글·숫자·띄어쓰기만 남깁니다.
-        .replace(/[^\uAC00-\uD7A30-9 ]/g, '')
-        .replace(/\s+/g, ' ')
-        .trim();
-      drafts.push({ transcript, title, koreanTranslation: korean.slice(1).join('\n') });
+      const title = parseTitle(await complete(`${tag}: 제목 정하는 중`, titlePrompt(transcript), TITLE_GRAMMAR, 60, 0.2));
+      drafts.push({ transcript, title, koreanTranslation: korean.join('\n') });
     }
   } finally {
     window.clearInterval(watchdog);

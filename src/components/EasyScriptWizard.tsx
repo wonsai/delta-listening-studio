@@ -1,7 +1,21 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Loader2, Pencil, Plus, Sparkles, Square, Trash2 } from 'lucide-react';
 import { ListeningItem, VocabLevelId } from '../types/assessment';
-import { TEXT_TYPES, VOCAB_LEVELS } from '../data/taxonomy';
+import { TOPICS, VOCAB_LEVELS } from '../data/taxonomy';
+import {
+  EMPTY_PLAN,
+  LENGTHS,
+  QUESTION_GROUPS,
+  QUESTION_KINDS,
+  findForm,
+  findKind,
+  formsFor,
+  guideOf,
+  topicPromptOf,
+  withKind,
+  withSpeakers,
+  type ScriptPlan,
+} from '../data/scriptPlans';
 import { generateAudioScriptsOnly } from '../services/geminiService';
 import {
   countTranscriptWords,
@@ -37,23 +51,8 @@ M: Almost! I just need to print out the poster for our booth.
 W: Let me help you with that after lunch.
 M: Thanks, Sora. Let's meet in the art room at one.`;
 
-const TOPIC_EXAMPLES = ['학교 축제 부스 준비', '도서관 이용 안내 방송', '주말 봉사활동 계획', '분실물을 찾는 전화', '동아리 신입 부원 모집'];
-
-const LENGTHS = [
-  { words: 80, label: '짧게', hint: '약 30초' },
-  { words: 110, label: '보통', hint: '약 45초' },
-  { words: 150, label: '길게', hint: '약 1분' },
-];
-
-/** AI에게 맡길 대본 하나의 주문서 */
-interface ScriptPlan {
-  textType: string;
-  topic: string;
-  words: number;
-  /** 이 대본의 질문 화면을 한 번이라도 열었는지 */
-  seen?: boolean;
-}
-const EMPTY_PLAN: ScriptPlan = { textType: '대화문', topic: '', words: 110 };
+/** 대본 하나를 정하는 화면 수: 문항 유형·담화 형식 → 내용·길이 */
+const PAGES = 2;
 const MAX_COUNT = 20;
 
 const hasText = (it: ListeningItem) => /[A-Za-z]/.test(it.transcript);
@@ -79,27 +78,32 @@ export const EasyScriptWizard: React.FC<Props> = ({ entry, items, onChangeItems,
   const [text, setText] = useState('');
 
   // AI 생성
-  // 순서: ① 학년(수준) → ② 대본 개수 → ③ 대본마다 형식·내용·길이 → ④ 확인 후 만들기
-  // aiStep 1 = 학년, 2 = 개수, 3..(2+count) = 대본별 질문, 3+count = 확인
+  // 순서: ① 학년(수준) → ② 대본 개수 → ③ 대본마다 두 화면(유형·형식 / 내용·길이) → ④ 확인 후 만들기
   const [aiStep, setAiStep] = useState(1);
   const [level, setLevel] = useState<VocabLevelId>('high1_common');
   const [count, setCount] = useState(1);
-  const [plans, setPlans] = useState<ScriptPlan[]>([{ ...EMPTY_PLAN }]);
-  const lastStep = 3 + count;
-  const planIndex = aiStep - 3;
-  const plan = planIndex >= 0 && planIndex < count ? plans[planIndex] : null;
-  const setPlan = (patch: Partial<ScriptPlan>) =>
-    setPlans((prev) => prev.map((one, idx) => (idx === planIndex ? { ...one, ...patch } : one)));
-  // 다음 대본으로 처음 넘어갈 때, 방금 고른 형식과 길이를 이어받게 합니다.
+  const [plans, setPlans] = useState<(ScriptPlan & { seen?: boolean })[]>([{ ...EMPTY_PLAN }]);
+  const lastStep = 3 + count * PAGES;
+  const inPlans = aiStep >= 3 && aiStep < lastStep;
+  const planIndex = inPlans ? Math.floor((aiStep - 3) / PAGES) : -1;
+  const planPage = inPlans ? (aiStep - 3) % PAGES : -1;
+  const plan = inPlans ? plans[planIndex] : null;
+  const planKind = plan ? findKind(plan.kind) : undefined;
+  const planTheme = plan ? TOPICS.find((t) => t.value === plan.theme) : undefined;
+  const setPlan = (next: ScriptPlan) => setPlans((prev) => prev.map((one, idx) => (idx === planIndex ? { ...one, ...next } : one)));
+  const themeText = (one: ScriptPlan) =>
+    [one.theme && (one.subtheme ? `${one.theme} · ${one.subtheme}` : one.theme), one.detail.trim()].filter(Boolean).join(' — ') ||
+    'AI가 소재를 고릅니다';
+  // 다음 대본으로 처음 넘어갈 때, 방금 고른 유형·형식·길이를 이어받게 합니다. (내용은 비워 둡니다)
   const nextAiStep = () => {
-    if (plan) {
-      const current = plan;
+    if (plan && planPage === PAGES - 1) {
+      const { kind, speakers, textType, words } = plan;
       setPlans((prev) =>
         prev.map((one, idx) =>
           idx === planIndex
             ? { ...one, seen: true }
             : idx === planIndex + 1 && !one.seen
-            ? { ...one, textType: current.textType, words: current.words }
+            ? { ...one, kind, speakers, textType, words }
             : one
         )
       );
@@ -113,8 +117,7 @@ export const EasyScriptWizard: React.FC<Props> = ({ entry, items, onChangeItems,
     setPlans((prev) => {
       const list = prev.slice(0, next);
       while (list.length < next) {
-        const before = list[list.length - 1] ?? EMPTY_PLAN;
-        list.push({ textType: before.textType, words: before.words, topic: '' });
+        list.push({ ...(list[list.length - 1] ?? EMPTY_PLAN), theme: '', subtheme: '', detail: '', seen: false });
       }
       return list;
     });
@@ -126,6 +129,10 @@ export const EasyScriptWizard: React.FC<Props> = ({ entry, items, onChangeItems,
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => () => abortRef.current?.abort(), []);
+  // 화면이 길어 아래쪽 [다음]을 누르게 되므로, 질문이 바뀌면 맨 위부터 보여 줍니다.
+  useEffect(() => {
+    if (screen === 'ai') window.scrollTo({ top: 0 });
+  }, [aiStep, screen]);
 
   const openPaste = (item?: ListeningItem) => {
     setEditId(item?.id ?? null);
@@ -178,6 +185,7 @@ export const EasyScriptWizard: React.FC<Props> = ({ entry, items, onChangeItems,
     setError(null);
     setStatus('내장 AI를 준비하고 있습니다...');
     const created: ListeningItem[] = [];
+    const usedThemes = new Set<string>();
     try {
       for (let i = 0; i < count; i++) {
         const one = plans[i];
@@ -188,18 +196,21 @@ export const EasyScriptWizard: React.FC<Props> = ({ entry, items, onChangeItems,
             vocabLevelId: level,
             textType: one.textType,
             targetWordCount: one.words,
-            topicPrompt: one.topic.trim() ? `구체적 상황/주제: ${one.topic.trim()}` : '',
+            topicPrompt: topicPromptOf(one, usedThemes),
+            ...guideOf(one),
+            avoidTitles: [...scripts, ...created].slice(-8).map((it) => it.skill),
           },
           (msg) => setStatus(count > 1 ? `대본 ${i + 1} / ${count} · ${msg}` : msg),
           ctrl.signal
         );
-        created.push(...made);
+        const kindLabel = findKind(one.kind)?.label;
+        created.push(...made.map((it) => (kindLabel ? { ...it, materialType: `${it.materialType}_${kindLabel}` } : it)));
         // 하나가 끝날 때마다 바로 목록에 넣어, 도중에 멈춰도 만든 대본은 남습니다.
         onChangeItems(renumber([...scripts, ...created]));
       }
       onNotify('success', `영어 대본 ${created.length}개를 만들었습니다. 내용을 확인해 주세요.`);
       setAiStep(1);
-      setPlans((prev) => prev.map((one) => ({ ...one, topic: '' })));
+      setPlans((prev) => prev.map((one) => ({ ...one, theme: '', subtheme: '', detail: '' })));
       setScreen('review');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'AI 대본 생성 중 오류가 발생했습니다.';
@@ -338,7 +349,7 @@ export const EasyScriptWizard: React.FC<Props> = ({ entry, items, onChangeItems,
 
               {aiStep === 2 && (
                 <>
-                  {header('AI 대본 · 개수', '대본을 몇 개 만들까요?', '다음 화면부터 대본마다 형식과 내용, 길이를 하나씩 정합니다.')}
+                  {header('AI 대본 · 개수', '대본을 몇 개 만들까요?', '다음 화면부터 대본마다 문항 유형, 형식, 내용, 길이를 정합니다.')}
                   <div className="flex flex-wrap items-center gap-2.5">
                     {[1, 2, 3, 4, 5].map((n) => (
                       <button key={n} type="button" onClick={() => changeCount(n)} className={`${chip(count === n)} w-14`}>
@@ -365,63 +376,164 @@ export const EasyScriptWizard: React.FC<Props> = ({ entry, items, onChangeItems,
                 </>
               )}
 
-              {plan && (
+              {plan && planPage === 0 && (
                 <>
                   {header(
-                    `AI 대본 · ${planIndex + 1}번째 대본 (전체 ${count}개)`,
-                    `${planIndex + 1}번 대본은 어떻게 만들까요?`,
-                    planIndex > 0 ? '형식과 길이는 앞 대본과 같게 채워 두었습니다. 바꿀 것만 바꾸세요.' : undefined
+                    `AI 대본 · ${planIndex + 1}번 대본 (전체 ${count}개) · 유형과 형식`,
+                    `${planIndex + 1}번 대본은 어떤 문제에 쓸 건가요?`,
+                    planIndex > 0 ? '앞 대본에서 고른 값으로 채워 두었습니다. 바꿀 것만 바꾸세요.' : undefined
                   )}
-                  <div className="text-sm font-bold text-slate-700 mb-2">형식</div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5" role="radiogroup" aria-label="대본 형식">
-                    {TEXT_TYPES.map((t) => (
+                  <div className="text-sm font-bold text-slate-700 mb-2">① 문항 유형</div>
+                  <div role="radiogroup" aria-label="문항 유형" className="space-y-3">
+                    <button type="button" role="radio" aria-checked={plan.kind === ''} onClick={() => setPlan(withKind(plan, ''))} className={chip(plan.kind === '')}>
+                      유형 상관없이
+                    </button>
+                    {QUESTION_GROUPS.map((g) => (
+                      <div key={g} className="sm:flex sm:items-start sm:gap-3">
+                        <div className="text-xs font-bold text-slate-500 sm:w-20 flex-none mb-1.5 sm:mb-0 sm:pt-3">{g}</div>
+                        <div className="flex flex-wrap gap-2">
+                          {QUESTION_KINDS.filter((k) => k.group === g).map((k) => (
+                            <button
+                              key={k.value}
+                              type="button"
+                              role="radio"
+                              aria-checked={plan.kind === k.value}
+                              onClick={() => setPlan(withKind(plan, k.value))}
+                              className={chip(plan.kind === k.value)}
+                            >
+                              {k.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  {planKind?.note && <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2.5 mt-3">{planKind.note}</p>}
+
+                  <div className="text-sm font-bold text-slate-700 mt-7 mb-2">② 말하는 사람</div>
+                  <div className="flex flex-wrap items-center gap-2.5" role="radiogroup" aria-label="말하는 사람 수">
+                    {([1, 2] as const).map((n) => (
                       <button
-                        key={t.id}
+                        key={n}
                         type="button"
                         role="radio"
-                        aria-checked={plan.textType === t.id}
-                        onClick={() => setPlan({ textType: t.id })}
-                        className={`${chip(plan.textType === t.id)} text-left`}
+                        aria-checked={plan.speakers === n}
+                        disabled={!!planKind?.fixedSpeakers && planKind.speakers !== n}
+                        onClick={() => setPlan(withSpeakers(plan, n))}
+                        className={`${chip(plan.speakers === n)} disabled:opacity-40 disabled:cursor-not-allowed`}
                       >
-                        {t.label}
+                        {n === 1 ? '1인 (혼자 말하기)' : '2인 (주고받기)'}
+                      </button>
+                    ))}
+                    {planKind?.fixedSpeakers && <span className="text-sm text-slate-500">이 유형은 {planKind.speakers}인으로만 만듭니다.</span>}
+                  </div>
+
+                  <div className="text-sm font-bold text-slate-700 mt-7 mb-2">③ 담화 종류</div>
+                  {planKind?.fixedForm ? (
+                    <p className="text-sm text-slate-600">이 유형은 ‘{findForm(planKind.fixedForm)?.label}’ 형식으로 만듭니다.</p>
+                  ) : (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5" role="radiogroup" aria-label="담화 종류">
+                      {formsFor(plan.speakers).map((f) => (
+                        <button
+                          key={f.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={plan.textType === f.id}
+                          onClick={() => setPlan({ ...plan, textType: f.id })}
+                          className={`${chip(plan.textType === f.id)} text-left`}
+                        >
+                          {f.label}
+                          <span className="block text-xs font-normal text-slate-500 mt-0.5">{f.desc}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+
+              {plan && planPage === 1 && (
+                <>
+                  {header(
+                    `AI 대본 · ${planIndex + 1}번 대본 (전체 ${count}개) · 내용과 길이`,
+                    `${planIndex + 1}번 대본은 어떤 내용인가요?`,
+                    `${planKind ? `${planKind.label} · ` : ''}${plan.speakers}인 · ${findForm(plan.textType)?.label ?? ''}`
+                  )}
+                  <div className="text-sm font-bold text-slate-700 mb-2">① 큰 소재</div>
+                  <div className="flex flex-wrap gap-2.5" role="radiogroup" aria-label="큰 소재">
+                    <button type="button" role="radio" aria-checked={plan.theme === ''} onClick={() => setPlan({ ...plan, theme: '', subtheme: '' })} className={chip(plan.theme === '')}>
+                      AI가 고르기
+                    </button>
+                    {TOPICS.map((t) => (
+                      <button
+                        key={t.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={plan.theme === t.value}
+                        title={t.description}
+                        onClick={() => setPlan({ ...plan, theme: t.value, subtheme: plan.theme === t.value ? plan.subtheme : '' })}
+                        className={chip(plan.theme === t.value)}
+                      >
+                        {t.value}
                       </button>
                     ))}
                   </div>
-                  <div className="text-sm font-bold text-slate-700 mt-6 mb-2">내용 (주제나 상황)</div>
+                  {planTheme && (
+                    <div className="mt-4 p-4 rounded-xl bg-slate-50 border border-slate-200">
+                      <div className="text-sm font-bold text-slate-700">세부 소재 (고르지 않아도 됩니다)</div>
+                      <div className="flex flex-wrap gap-2 mt-2.5" role="group" aria-label="세부 소재">
+                        {planTheme.subtopics.map((t) => (
+                          <button
+                            key={t.value}
+                            type="button"
+                            aria-pressed={plan.subtheme === t.value}
+                            title={t.description}
+                            onClick={() => setPlan({ ...plan, subtheme: plan.subtheme === t.value ? '' : t.value })}
+                            className={`px-3 py-1.5 rounded-full text-sm border ${
+                              plan.subtheme === t.value
+                                ? 'border-[#09396A] bg-[#09396A] text-white font-bold'
+                                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                            }`}
+                          >
+                            {t.value}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="text-xs text-slate-500 mt-2.5">
+                        {planTheme.subtopics.find((t) => t.value === plan.subtheme)?.description ?? planTheme.description}
+                      </p>
+                    </div>
+                  )}
+                  <div className="text-sm font-bold text-slate-700 mt-6 mb-2">② 구체적인 상황 (적지 않아도 됩니다)</div>
                   <textarea
-                    aria-label="주제 또는 상황"
+                    aria-label="구체적인 상황"
                     rows={2}
-                    value={plan.topic}
-                    onChange={(e) => setPlan({ topic: e.target.value })}
-                    placeholder="예: 학교 축제에서 떡볶이 부스를 준비하는 두 학생"
+                    value={plan.detail}
+                    onChange={(e) => setPlan({ ...plan, detail: e.target.value })}
+                    placeholder="비워 두면 고른 소재 안에서 AI가 상황을 정합니다."
                     className="w-full p-4 rounded-xl border border-slate-300 text-base outline-none focus:border-[#357DC7] focus:ring-2 focus:ring-[#357DC7]/20"
                   />
-                  <div className="flex flex-wrap gap-2 mt-2">
-                    {TOPIC_EXAMPLES.map((t) => (
-                      <button key={t} type="button" onClick={() => setPlan({ topic: t })} className="px-3 py-1.5 rounded-full text-sm border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100">
-                        {t}
-                      </button>
-                    ))}
-                  </div>
-                  <p className="text-xs text-slate-500 mt-2">비워 두면 AI가 학교생활 주제 중에서 고릅니다.</p>
-                  <div className="text-sm font-bold text-slate-700 mt-6 mb-2">길이</div>
-                  <div className="grid grid-cols-3 gap-2.5" role="radiogroup" aria-label="대본 길이">
-                    {LENGTHS.map((l) => (
-                      <button
-                        key={l.words}
-                        type="button"
-                        role="radio"
-                        aria-checked={plan.words === l.words}
-                        onClick={() => setPlan({ words: l.words })}
-                        className={chip(plan.words === l.words)}
-                      >
-                        {l.label}
-                        <span className="block text-xs font-normal text-slate-500 mt-0.5">
-                          {l.words}단어 · {l.hint}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
+                  <div className="text-sm font-bold text-slate-700 mt-6 mb-2">③ 길이</div>
+                  {planKind?.fixedWords ? (
+                    <p className="text-sm text-slate-600">이 유형은 3~4번 주고받는 짧은 대화(약 {planKind.words}단어)로 만듭니다.</p>
+                  ) : (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5" role="radiogroup" aria-label="대본 길이">
+                      {LENGTHS.filter((l) => l.words >= 80).map((l) => (
+                        <button
+                          key={l.words}
+                          type="button"
+                          role="radio"
+                          aria-checked={plan.words === l.words}
+                          onClick={() => setPlan({ ...plan, words: l.words })}
+                          className={chip(plan.words === l.words)}
+                        >
+                          {l.label}
+                          <span className="block text-xs font-normal text-slate-500 mt-0.5">
+                            {l.words}단어 · {l.hint}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </>
               )}
 
@@ -439,11 +551,11 @@ export const EasyScriptWizard: React.FC<Props> = ({ entry, items, onChangeItems,
                         </span>
                         <div className="min-w-0 flex-1 text-sm">
                           <div className="font-extrabold text-slate-900">
-                            {TEXT_TYPES.find((t) => t.id === one.textType)?.label} · {LENGTHS.find((l) => l.words === one.words)?.label}({one.words}단어)
+                            {findKind(one.kind)?.label ?? '유형 상관없이'} · {one.speakers}인 {findForm(one.textType)?.label} · {LENGTHS.find((l) => l.words === one.words)?.label}({one.words}단어)
                           </div>
-                          <div className="text-slate-600 mt-0.5 break-words">{one.topic.trim() || 'AI가 주제를 고릅니다'}</div>
+                          <div className="text-slate-600 mt-0.5 break-words">{themeText(one)}</div>
                         </div>
-                        <button type="button" onClick={() => setAiStep(3 + idx)} className="flex-none text-sm font-bold text-[#09396A] underline">
+                        <button type="button" onClick={() => setAiStep(3 + idx * PAGES)} className="flex-none text-sm font-bold text-[#09396A] underline">
                           고치기
                         </button>
                       </li>
