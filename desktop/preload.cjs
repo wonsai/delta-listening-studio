@@ -10,6 +10,13 @@ contextBridge.exposeInMainWorld('deltaDesktop', {
   llmComplete: (req) => ipcRenderer.invoke('llm:complete', req),
   llmCancel: (id) => ipcRenderer.invoke('llm:cancel', id),
   llmStop: () => ipcRenderer.invoke('llm:stop'),
+  tutorialSeen: () => ipcRenderer.invoke('app:tutorialSeen'),
+  setTutorialSeen: () => ipcRenderer.invoke('app:setTutorialSeen'),
+  onShowTutorial: (cb) => {
+    const fn = () => cb();
+    ipcRenderer.on('app:showTutorial', fn);
+    return () => ipcRenderer.removeListener('app:showTutorial', fn);
+  },
   hqStatus: () => ipcRenderer.invoke('hq:status'),
   hqSetEnabled: (on) => ipcRenderer.invoke('hq:setEnabled', on),
   hqSynthesize: (req) => ipcRenderer.invoke('hq:synthesize', req),

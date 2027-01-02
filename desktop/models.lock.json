@@ -53,6 +53,10 @@
         {
           "path": "voices/bm_george.bin",
           "sha256": "c4b235a4c1f2cd3b939fed08b899ce9385638b763f7b73a59616c4fc9bd6c9bc"
+        },
+        {
+          "path": "voices/am_puck.bin",
+          "sha256": "fcf73c989033e9233e0b98713eca600c8c74dcc1614b37009d5450ff4a2274a0"
         }
       ]
     },

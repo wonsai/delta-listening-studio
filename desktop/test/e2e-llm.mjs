@@ -22,8 +22,11 @@ const errors = [];
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
 let failed = null;
 try {
+  await page.getByRole('dialog', { name: '사용법 안내' }).getByRole('button', { name: '건너뛰기' }).click();
   await page.getByRole('button', { name: /음원 스튜디오 접속하기/ }).click();
   await page.getByRole('button', { name: /음원 생성 시작하기/ }).click();
+  // 이 점검은 모든 기능이 한 화면에 있는 고급 화면에서 진행합니다.
+  await page.getByRole('button', { name: /고급 화면/ }).click();
 
   // 1) 문장 중간에서 끊긴 대본 붙여넣기
   const wrapped = 'M: Hello, students. I’m the school nutritionist, Mr. Jackson. Over\nthe past week, we have conducted a survey on the school\nwebsite about the meals you ate this semester.\nThank you for listening. ';

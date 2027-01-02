@@ -243,7 +243,7 @@ handle('llm:cancelDownload', () => llmDownload?.abort());
 const HQ = require('./models.lock.json').hqVoice;
 const HQ_BYTES = HQ.files.reduce((n, f) => n + f.bytes, 0);
 const HQ_VOICE_DIR = path.join(__dirname, 'voice-hq', 'voices').replace('app.asar', 'app.asar.unpacked');
-const HQ_VOICES = new Set(['af_heart', 'af_bella', 'af_sarah', 'bf_emma', 'am_michael', 'am_adam', 'am_fenrir', 'bm_george']);
+const HQ_VOICES = new Set(['af_heart', 'af_bella', 'af_sarah', 'bf_emma', 'am_michael', 'am_adam', 'am_fenrir', 'am_puck', 'bm_george']);
 const hqDirs = () => [path.join(app.isPackaged ? process.resourcesPath : __dirname, 'voice-hq-model'), path.join(app.getPath('userData'), 'voice-hq-model')];
 const hqComplete = (dir) => HQ.files.every((f) => fs.existsSync(path.join(dir, f.path)) && fs.statSync(path.join(dir, f.path)).size === f.bytes);
 const hqModelDir = () => hqDirs().find(hqComplete) || null;
@@ -533,6 +533,13 @@ handle('llm:cancel', (id) => {
   return { status: 'ok' };
 });
 
+// 처음 실행 안내를 봤는지 기억합니다.
+handle('app:tutorialSeen', () => readSettings().tutorialSeen === true);
+handle('app:setTutorialSeen', () => {
+  writeSettings({ tutorialSeen: true });
+  return true;
+});
+
 // 응답이 없는 AI 엔진을 강제로 끝냅니다. 대기 중이던 요청은 오류로 돌아갑니다.
 handle('llm:stop', () => {
   stopLlm();
@@ -763,6 +770,8 @@ if (!selfTestArg && !app.requestSingleInstanceLock()) {
         {
           label: '도움말',
           submenu: [
+            { label: '사용법 다시 보기', click: () => win?.webContents.send('app:showTutorial') },
+            { type: 'separator' },
             { label: '업데이트 확인...', enabled: app.isPackaged, click: () => void checkForUpdate({ manual: true }) },
             {
               label: '시작할 때 업데이트 자동 확인 (인터넷 사용)',

@@ -30,12 +30,16 @@ await app.evaluate(({ session }, dir) => {
   session.fromPartition('delta-memory-only').on('will-download', (_e, item) => item.setSavePath(`${dir}/${item.getFilename()}`));
 }, out);
 
+await page.getByRole('dialog', { name: '사용법 안내' }).getByRole('button', { name: '건너뛰기' }).click();
 await page.getByRole('button', { name: /접속하기/ }).click();
 await page.getByRole('button', { name: /음원 생성 시작하기/ }).click();
-await page.locator('textarea').first().fill(
+await page.getByRole('button', { name: /대본이 있어요/ }).click();
+await page.getByLabel('영어 대본').fill(
   'W: Hi, Mike. Are you still looking for a part-time job this summer?\nM: Yes, I am. I applied to the bookstore downtown, but I haven\'t heard back yet.'
 );
-await page.getByRole('button', { name: /다음 단계: 원어민 음성/ }).click();
+await page.getByRole('button', { name: '이 대본 저장' }).click();
+await page.getByText('대본 1개가 준비되었습니다').waitFor();
+await page.getByRole('button', { name: /다음: 음성 만들기/ }).click();
 const toggle = page.getByRole('switch', { name: '고품질 영어 음성 사용' });
 await toggle.waitFor();
 assert.equal(await toggle.getAttribute('aria-checked'), 'false', '처음에는 꺼져 있어야 함');

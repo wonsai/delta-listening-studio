@@ -7,12 +7,12 @@ DELTA 출제스튜디오 오프라인 - 포함된 오픈소스와 음성 모델
   동의 없이 다른 사람을 사칭하는 데 쓸 수 없습니다.
 - Kokoro-82M (hexgrad, ONNX 변환 onnx-community) : Apache-2.0
 - 고품질 영어 음성: Chatterbox Turbo (Resemble AI, ONNX 변환본) : MIT (Chatterbox-MIT.txt)
-  프로그램의 [고품질 음성 받기]로 내려받습니다. 목소리는 실제 사람의 음성이 아니라
+  설치 파일에 함께 들어 있습니다. 목소리는 실제 사람의 음성이 아니라
   Kokoro 음성으로 합성한 참고 음성에서 만든 프로필을 사용합니다.
 
 [내장 AI(대본 생성)]
 - 실행 엔진: llama.cpp (MIT), node-llama-cpp (MIT)
-- AI 모델 파일(.gguf)은 설치 패키지에 함께 들어 있거나, 프로그램의 [AI 모델 받기]로 내려받습니다.
+- AI 모델 파일(.gguf)은 설치 파일 옆에 둔 조각(.part1, .part2)으로 함께 설치되거나, 프로그램의 [AI 모델 받기]로 내려받습니다.
   Gemma 3 4B (Google, ggml-org 변환본)는 Gemma 이용 약관(ai.google.dev/gemma/terms)을 따릅니다.
   AI가 쓴 대본은 틀리거나 어색할 수 있으므로 반드시 검토한 뒤 사용하세요.
 

@@ -32,6 +32,7 @@ import { Header, WorkspaceMode } from './components/Header';
 import { LandingIntro } from './components/LandingIntro';
 import { StudioModeSelector } from './components/StudioModeSelector';
 import { AudioScriptBuilder } from './components/AudioScriptBuilder';
+import { Tutorial } from './components/Tutorial';
 import { Step1TypeGrade } from './components/Step1TypeGrade';
 import { Step2Parameters } from './components/Step2Parameters';
 import { Step3Editor } from './components/Step3Editor';
@@ -311,7 +312,7 @@ export const App: React.FC = () => {
     },
     browserVoices: {
       W: 'af_heart',
-      M: 'am_michael',
+      M: OFFLINE ? 'am_fenrir' : 'am_michael',
       N: 'af_sarah',
     },
   }));
@@ -1138,6 +1139,7 @@ export const App: React.FC = () => {
           }}
         />
         {renderSupportModeModal()}
+        {OFFLINE && <Tutorial />}
         <FreeTtsPreloadBanner
           banner={freeTtsPreloadBanner}
           onDismiss={dismissFreeTtsPreload}
@@ -1349,6 +1351,7 @@ export const App: React.FC = () => {
 
       {renderSupportModeModal()}
 
+      {OFFLINE && <Tutorial />}
       {OFFLINE && vaultDialog && (
         <ProjectVaultModal
           mode={vaultDialog.mode}

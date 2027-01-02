@@ -43,7 +43,7 @@ function getWorker(): Worker {
 }
 
 // ── 고품질 영어 음성(Chatterbox Turbo): 기본 음성과 같은 이름의 목소리를 더 자연스러운 엔진으로 합성합니다.
-const HQ_VOICES = new Set(['af_heart', 'af_bella', 'af_sarah', 'bf_emma', 'am_michael', 'am_adam', 'am_fenrir', 'bm_george']);
+const HQ_VOICES = new Set(['af_heart', 'af_bella', 'af_sarah', 'bf_emma', 'am_michael', 'am_adam', 'am_fenrir', 'am_puck', 'bm_george']);
 let hqEnabled: boolean | null = null;
 
 /** 설정 화면에서 켜고 끌 때 호출합니다. */

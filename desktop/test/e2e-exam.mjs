@@ -24,6 +24,7 @@ try {
     const m = (await page.locator('body').innerText()).match(/.{0,30}(Gemini|API 키|ChatGPT|AI ).{0,30}/);
     assert.equal(m, null, `${where}: ${m?.[0]}`);
   };
+  await page.getByRole('dialog', { name: '사용법 안내' }).getByRole('button', { name: '건너뛰기' }).click();
   await page.getByRole('button', { name: /지원단 모드/ }).click();
   await page.getByPlaceholder('지원단 비밀번호 입력').fill('delta');
   await page.getByRole('button', { name: /지원단 모드 켜기/ }).click();

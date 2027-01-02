@@ -42,23 +42,20 @@ jobs:
         shell: pwsh
         working-directory: desktop
         run: |
+          # AI 모델 두 조각을 설치 파일 옆에 둡니다. 설치 프로그램이 이어 붙여 설치하는지까지 확인합니다.
+          node scripts/fetch-llm-parts.mjs release
           $setup = (Get-ChildItem release/*.exe)[0].FullName
           Start-Process $setup -ArgumentList '/S' -Wait
           $exe = "$env:LOCALAPPDATA\Programs\DELTA Studio Offline\DELTA Studio Offline.exe"
-          # 고품질 음성 엔진도 Windows에서 실제로 돌려 봅니다. (모델은 점검용으로만 받고 설치 파일에는 넣지 않습니다)
-          node scripts/fetch-hq.mjs "$env:LOCALAPPDATA\Programs\DELTA Studio Offline\resources\voice-hq-model"
-          # 내장 AI(대본 생성)도 Windows에서 실제 모델로 돌려 시간을 잽니다. (모델은 점검용으로만 받습니다)
-          $llm = node -p "const l=require('./models.lock.json').llm; l.repo+'/resolve/'+l.revision+'/'+l.file+'|'+l.file+'|'+l.sha256"
-          $repoPath, $file, $sha = $llm.Split('|')
-          $dir = "$env:LOCALAPPDATA\Programs\DELTA Studio Offline\resources\llm"
-          New-Item -ItemType Directory -Force $dir | Out-Null
-          curl.exe -fsSL --retry 5 --retry-all-errors -o "$dir\$file" "https://huggingface.co/$repoPath"
-          if ((Get-FileHash "$dir\$file" -Algorithm SHA256).Hash.ToLower() -ne $sha) { throw 'llm model hash mismatch' }
           $out = "$env:RUNNER_TEMP\selftest.json"
           $p = Start-Process $exe -ArgumentList "--self-test=$out" -PassThru
           if (-not $p.WaitForExit(900000)) { $p.Kill(); throw 'self-test timeout' }
           Get-Content $out
-          if (-not (Get-Content $out -Raw | ConvertFrom-Json).ok) { throw 'self-test failed' }
+          $r = Get-Content $out -Raw | ConvertFrom-Json
+          if (-not $r.ok) { throw 'self-test failed' }
+          # 설치 파일에 든 고품질 음성과, 옆에 둔 조각으로 설치된 AI 모델이 실제로 동작해야 합니다.
+          if (-not $r.hqVoice.ok) { throw 'bundled high-quality voice did not run' }
+          if (-not $r.llmScript.ok) { throw 'AI model installed from parts did not run' }
       - name: Check release tag and SignPath configuration
         id: release-prep
         if: github.event_name == 'workflow_dispatch' && inputs.publish
@@ -117,4 +114,4 @@ jobs:
           version=$(node -p "require('./desktop/package.json').version")
           tag="offline-v$version"
           node desktop/scripts/make-update-manifest.mjs
-          gh release create "$tag" --target "$GITHUB_SHA" desktop/release/*.exe desktop/release/latest.json --title "DELTA 출제스튜디오 오프라인 $version" --notes "설치된 프로그램은 [도움말 > 업데이트 확인]으로 업데이트됩니다. 이 설치 파일에는 AI 모델이 들어 있지 않습니다." --latest
+          gh release create "$tag" --target "$GITHUB_SHA" desktop/release/*.exe desktop/release/latest.json desktop/release/*.part1 desktop/release/*.part2 --title "DELTA 출제스튜디오 오프라인 $version" --notes "설치된 프로그램은 [도움말 > 업데이트 확인]으로 업데이트됩니다. 처음 설치할 때: 아래 파일 3개(Setup exe, .part1, .part2)를 모두 같은 폴더에 내려받은 뒤 Setup exe를 실행하세요. 음성 엔진과 AI 대본 모델이 함께 설치되어, 설치 후에는 인터넷이 필요 없습니다. (.part1, .part2 없이 Setup exe만 설치하면 AI 대본 생성만 빠지고, 나중에 프로그램의 [AI 모델 받기]로 받을 수 있습니다.)" --latest

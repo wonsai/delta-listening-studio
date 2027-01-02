@@ -1,5 +1,6 @@
 import { OFFLINE } from '../edition';
 import { LocalAiPanel } from './LocalAiPanel';
+import { EasyScriptWizard } from './EasyScriptWizard';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -96,6 +97,8 @@ export const AudioScriptBuilder: React.FC<AudioScriptBuilderProps> = ({
   onOpenApiKeyModal,
   onNotify,
 }) => {
+  // 오프라인 버전은 한 번에 한 가지만 묻는 간편 화면으로 시작합니다.
+  const [easyMode, setEasyMode] = useState<boolean>(OFFLINE);
   const [inputTab, setInputTab] = useState<'manual' | 'ai'>('manual');
   const [activeIdx, setActiveIdx] = useState<number>(0);
 
@@ -121,11 +124,11 @@ export const AudioScriptBuilder: React.FC<AudioScriptBuilderProps> = ({
 
   // 직접 입력 탭 진입 시 비어 있으면 기본 빈 대본 1개 자동 준비
   useEffect(() => {
-    if (inputTab === 'manual' && items.length === 0) {
+    if (!easyMode && inputTab === 'manual' && items.length === 0) {
       onChangeItems([createEmptyAudioScriptItem(1)]);
       setActiveIdx(0);
     }
-  }, [inputTab, items.length, onChangeItems]);
+  }, [easyMode, inputTab, items.length, onChangeItems]);
 
   useEffect(() => {
     if (items.length > 0 && activeIdx >= items.length) {
@@ -329,6 +332,20 @@ export const AudioScriptBuilder: React.FC<AudioScriptBuilderProps> = ({
     ? estimateDurationSec(activeItem.transcript, 1.0)
     : 0;
 
+  if (easyMode) {
+    return (
+      <EasyScriptWizard
+        items={items}
+        onChangeItems={onChangeItems}
+        createEmptyItem={createEmptyAudioScriptItem}
+        onNext={onNextToAudioStudio}
+        onBack={onBackToModeSelect}
+        onAdvanced={() => setEasyMode(false)}
+        onNotify={onNotify}
+      />
+    );
+  }
+
   return (
     <div className="space-y-5">
       {/* 상단 헤더 */}
@@ -346,6 +363,15 @@ export const AudioScriptBuilder: React.FC<AudioScriptBuilderProps> = ({
               보기·문항·채점기준 없이 <b>영어 대본만 입력하거나 AI로 생성</b>한 뒤 바로 원어민 MP3 음원을 만들 수 있습니다.
             </p>
           </div>
+          {OFFLINE && (
+            <button
+              type="button"
+              onClick={() => setEasyMode(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-[#09396A] bg-[#F4F8FD] border border-[#09396A]/20 hover:bg-[#e8f0fa] transition"
+            >
+              간편 화면으로
+            </button>
+          )}
           <button
             type="button"
             onClick={onBackToModeSelect}

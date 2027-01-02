@@ -33,9 +33,10 @@ export const KOKORO_VOICES: { id: string; label: string; gender: 'F' | 'M' }[] =
   { id: 'af_bella', label: 'Bella · 미국 여성 (또렷한 발음)', gender: 'F' },
   { id: 'af_sarah', label: 'Sarah · 미국 여성 (안내·담화 추천)', gender: 'F' },
   { id: 'bf_emma', label: 'Emma · 영국 여성 (영국식 억양)', gender: 'F' },
-  { id: 'am_michael', label: 'Michael · 미국 남성 (원어민 표준)', gender: 'M' },
+  { id: 'am_fenrir', label: 'Fenrir · 미국 남성 (기본 · 깊은 톤)', gender: 'M' },
+  ...(OFFLINE ? [{ id: 'am_puck', label: 'Puck · 미국 남성 (밝은 톤)', gender: 'M' as const }] : []),
+  { id: 'am_michael', label: 'Michael · 미국 남성', gender: 'M' },
   { id: 'am_adam', label: 'Adam · 미국 남성 (차분한 톤)', gender: 'M' },
-  { id: 'am_fenrir', label: 'Fenrir · 미국 남성 (깊은 톤)', gender: 'M' },
   { id: 'bm_george', label: 'George · 영국 남성 (영국식 억양)', gender: 'M' },
   ...(OFFLINE
     ? (['F1', 'F2', 'F3', 'F4', 'F5', 'M1', 'M2', 'M3', 'M4', 'M5'] as const).map((v) => ({

@@ -43,6 +43,10 @@ export interface DeltaDesktopApi {
   llmCancel: (id: string) => Promise<unknown>;
   /** 응답이 없는 AI 엔진을 강제로 끝냅니다. */
   llmStop: () => Promise<unknown>;
+  /** 처음 실행 안내 */
+  tutorialSeen: () => Promise<boolean>;
+  setTutorialSeen: () => Promise<unknown>;
+  onShowTutorial: (cb: () => void) => () => void;
   /** 고품질 영어 음성(오프라인 전용) */
   hqStatus: () => Promise<HqStatus>;
   hqSetEnabled: (on: boolean) => Promise<HqStatus>;

@@ -31,6 +31,8 @@ asarUnpack:
 extraResources:
   - { from: models, to: models }
   - { from: licenses, to: licenses }
+  # 고품질 영어 음성 모델(약 0.5GB)을 함께 넣어, 설치 후 내려받지 않아도 되게 합니다.
+  - { from: voice-hq-model, to: voice-hq-model }
 asar: true
 npmRebuild: false
 compression: normal
